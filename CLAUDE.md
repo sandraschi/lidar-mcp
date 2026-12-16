@@ -20,5 +20,7 @@ set MCP_PORT=11075 && uv run python -m lidar_mcp.main  # SSE
 - [README](README.md), [INSTALL](INSTALL.md), [TOOLS](docs/TOOLS.md)
 - [CHANGELOG](CHANGELOG.md), [AGENTS](AGENTS.md)
 
-## Required Config
-- `LIDAR_PORT` env var (e.g. COM3 or /dev/ttyUSB0)
+## Config
+- `LIDAR_PORT` env var (optional hint, e.g. COM3 or /dev/ttyUSB0). Repo-root `.env`
+  is loaded on import; when unset or stale the port is auto-discovered by probing
+  CP210x/CH340 adapter ports.

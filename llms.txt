@@ -7,8 +7,8 @@ MCP server for YDLIDAR USB LiDAR sensors (X2, X4, G1, G4, S2, S4, S2B, S4B).
 - [Full docs](llms-full.txt)
 
 ## Quick start
-1. Plug in YDLIDAR sensor, find port: `lidar_scan(operation="ports")`
-2. Set `LIDAR_PORT` env var to the detected port
+1. Plug in YDLIDAR sensor; port is auto-discovered (optional: `LIDAR_PORT` hint, or `lidar_scan(operation="ports")`)
+2. Optionally pin `LIDAR_PORT` (a stale value still falls back to discovery)
 3. Run `lidar_scan(operation="scan")` for a single 360-degree sweep
 
 ## Tools
@@ -20,7 +20,7 @@ MCP server for YDLIDAR USB LiDAR sensors (X2, X4, G1, G4, S2, S4, S2B, S4B).
 - `room_scan_workflow` — prompt: single / compare / map room-survey plans
 
 ## Env vars
-- `LIDAR_PORT` — serial port (e.g. COM3, /dev/ttyUSB0)
+- `LIDAR_PORT` - optional serial port hint (e.g. COM3, /dev/ttyUSB0); auto-discovered if unset or stale
 - `LIDAR_BAUD` — override baud rate (auto-detected if omitted)
 
 ## Related fleet servers
