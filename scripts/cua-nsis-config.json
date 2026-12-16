@@ -1,0 +1,15 @@
+{
+    "product_name": "lidar-mcp",
+    "install_dir": "%LOCALAPPDATA%\\lidar-mcp",
+    "operator_exe": "lidar-mcp-native.exe",
+    "backend_process_names": ["lidar-mcp-native", "lidar-mcp-backend"],
+    "backend_port": 11228,
+    "health_path": "/api/health",
+    "diagnostics_path": "/api/capabilities",
+    "feature_smoke_path": "/api/status",
+    "window_title_re": "lidar-mcp",
+    "nsis_glob": "native/target/release/bundle/nsis/lidar-mcp_*_x64-setup.exe",
+    "bridge_ok_text": "Backend connected",
+    "uninstall_registry_filter": "*lidar-mcp*",
+    "nav_must_include": []
+}
