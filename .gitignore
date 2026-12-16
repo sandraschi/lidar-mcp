@@ -6,7 +6,8 @@ node_modules/
 dist/
 webapp/dist/
 *.egg-info/
-data/*.json
+data/
+logs/
 .coverage
 .env
 *.mcpb
