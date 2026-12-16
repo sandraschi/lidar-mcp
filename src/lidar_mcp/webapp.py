@@ -136,7 +136,8 @@ async def api_status() -> dict[str, Any]:
         "uptime_s": round(time.monotonic() - _STARTED, 1),
         "tool_count": 3,
         "saved_scans": len(saved),
-        "lidar_configured": bool(os.environ.get("LIDAR_PORT", "")),
+        "lidar_configured": bool(os.environ.get("LIDAR_PORT", "").strip())
+        or lidar_tools.has_lidar_adapter(),
         "ports": {"sse": 11075, "api": API_PORT, "web": DEV_FRONTEND},
     }
 

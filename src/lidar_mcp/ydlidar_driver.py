@@ -1,15 +1,26 @@
 """Raw serial protocol driver for YDLIDAR USB LiDAR sensors.
 
-Communicates over USB CDC ACM (virtual serial port). The protocol is
-documented in the YDLIDAR SDK2 manual: packet-framed binary with CRC16.
+Communicates over USB CDC ACM (virtual serial port) using the YDLIDAR SDK
+protocol (see YDLidar-SDK core/common/ydlidar_protocol.h):
 
-Supported models: X2, X4, G1, G4, S2, S4, S2B, S4B (any YDLIDAR using
-the standard SDK2 protocol).
+- Commands are 2 bytes: 0xA5 + command code (0x60 scan, 0x65 stop,
+  0x90 device info, 0x92 health).
+- Answers start with a 7-byte header: A5 5A | size:30 + subtype:2 (uint32 LE)
+  | type (0x04 device info, 0x06 health, 0x81 scan), followed by ``size`` bytes
+  of payload.
+- Scan data arrives as AA 55 packets: 10-byte header (head, ct, count, first
+  angle, last angle, checksum) followed by ``count`` nodes of 2 bytes (distance)
+  or 3 bytes (intensity + distance), detected via the XOR checksum.
+
+Supported models: any YDLIDAR using the standard protocol (X2, X4, G1, G4,
+T-mini Plus, S series, ...).
 """
 
 from __future__ import annotations
 
 import struct
+import time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,19 +32,75 @@ import serial.tools.list_ports
 CMD_STOP = 0x65
 CMD_SCAN = 0x60
 CMD_FORCE_SCAN = 0x61
-CMD_DEVICE_INFO = 0xA0
-CMD_HEALTH = 0x90
+CMD_RESET = 0x80
+CMD_DEVICE_INFO = 0x90
+CMD_HEALTH = 0x92
 
-RESP_DESCRIPTOR_HEADER = bytes([0xA5, 0x5A])
+RESP_SYNC = b"\xa5\x5a"
+RESP_HEADER_SIZE = 7
 RESP_TYPE_DEVICE_INFO = 0x04
 RESP_TYPE_HEALTH = 0x06
 RESP_TYPE_SCAN = 0x81
+
+SCAN_PACKET_HEAD = b"\xaa\x55"
+SCAN_PACKET_HEADER_SIZE = 10
+NODE_BYTES_PLAIN = 2  # distance (uint16)
+NODE_BYTES_INTENSITY = 3  # quality (uint8) + distance (uint16)
 
 # Default baud rates by model tier
 BAUD_X2 = 115200
 BAUD_X4 = 230400
 BAUD_G4 = 500000
 BAUD_SERIES = 230400
+
+# YDLIDAR SDK model codes
+_MODEL_NAMES = {
+    0: "None",
+    1: "F4",
+    2: "T1",
+    3: "F2",
+    4: "S4",
+    5: "G4",
+    6: "X4",
+    7: "G4PRO",
+    8: "F4PRO",
+    9: "R2",
+    10: "G10",
+    11: "S4B",
+    12: "S2",
+    13: "G6",
+    14: "G2A",
+    15: "G2B",
+    16: "G2C",
+    17: "G4B",
+    18: "G4C",
+    19: "G1",
+    20: "G5",
+    21: "G7",
+    22: "SCL",
+    23: "R3",
+    51: "GS2",
+    52: "GS1",
+    53: "GS5",
+    54: "GS6",
+    100: "TG15",
+    101: "TG30",
+    102: "TG50",
+    110: "TEA",
+    130: "TSA",
+    131: "TSAPro",
+    140: "Tmini",
+    150: "TminiPro",
+    151: "TminiPlus",
+    152: "TminiPlusSH",
+    160: "SDM15",
+    161: "SDM18",
+    200: "T15",
+    210: "TIA",
+    211: "TIA-H",
+    212: "TIA-X",
+    255: "Tail",
+}
 
 
 # -- Data models --
@@ -49,25 +116,7 @@ class LidarDeviceInfo:
 
     @property
     def model_name(self) -> str:
-        names = {
-            1: "X2",
-            2: "X4",
-            3: "X1",
-            4: "G1",
-            5: "G4",
-            6: "S2",
-            7: "S4",
-            8: "S2B",
-            9: "S4B",
-            10: "T1",
-            11: "G1",
-            12: "G4",
-            13: "G6",
-            14: "TX8",
-            15: "TX20",
-            16: "G6",
-        }
-        return names.get(self.model, f"Unknown({self.model})")
+        return _MODEL_NAMES.get(self.model, f"Unknown({self.model})")
 
 
 @dataclass
@@ -96,7 +145,7 @@ class ScanResult:
     duration_ms: float = 0.0
 
 
-# -- CRC16-Modbus --
+# -- Legacy CRC16-Modbus helper (kept for compatibility) --
 
 _CRC16_TABLE = [
     0x0000,
@@ -143,35 +192,184 @@ def _send_cmd(ser: serial.Serial, cmd: int) -> None:
 
 
 def _read_descriptor(ser: serial.Serial) -> tuple[int, int, int]:
-    """Read the 7-byte response descriptor. Returns (length, resp_type, crc)."""
-    header = _read_strict(ser, 2)
-    if header != RESP_DESCRIPTOR_HEADER:
+    """Read the 7-byte answer header.
+
+    Returns (payload_size, resp_type, subtype). Layout: A5 5A | uint32 LE
+    (bits 0-29 size, bits 30-31 subtype) | type.
+    """
+    raw = _read_strict(ser, RESP_HEADER_SIZE)
+    if raw[:2] != RESP_SYNC:
         raise ConnectionError(
-            f"Bad response header: {header.hex()} "
-            f"(expected a5 5a). LiDAR may be in use or unresponsive."
+            f"Bad response header: {raw[:2].hex()} (expected a55a). "
+            f"LiDAR may be in use or unresponsive."
         )
-    length_low = _read_strict(ser, 1)[0]
-    length_high = _read_strict(ser, 1)[0]
-    resp_type = _read_strict(ser, 1)[0]
-    crc = struct.unpack("<H", _read_strict(ser, 2))[0]
-    length = (length_high << 8) | length_low
-    return length, resp_type, crc
+    word = struct.unpack("<I", raw[2:6])[0]
+    length = word & 0x3FFFFFFF
+    subtype = word >> 30
+    return length, raw[6], subtype
 
 
 def _read_response_data(ser: serial.Serial, length: int) -> bytes:
-    data = _read_strict(ser, length)
-    return data
+    return _read_strict(ser, length) if length else b""
 
 
-# -- Public API --
+# -- Scan packet parsing --
+
+_SCAN_NODE_WIDTHS = (NODE_BYTES_PLAIN, NODE_BYTES_INTENSITY, 4)
+
+
+def _packet_checksum_ok(packet: bytes, count: int, node_bytes: int) -> bool:
+    """XOR checksum over header words and node data (YDLIDAR SDK calcCheckSum)."""
+    ccs = 0
+    for i in range(0, 8, 2):
+        ccs ^= packet[i] | (packet[i + 1] << 8)
+    stored = packet[8] | (packet[9] << 8)
+    off = SCAN_PACKET_HEADER_SIZE
+    for _ in range(count):
+        if node_bytes == NODE_BYTES_INTENSITY:
+            ccs ^= packet[off]
+            off += 1
+            ccs ^= packet[off] | (packet[off + 1] << 8)
+            off += 2
+        else:
+            ccs ^= packet[off] | (packet[off + 1] << 8)
+            off += 2
+            if node_bytes == 4:
+                ccs ^= packet[off] | (packet[off + 1] << 8)
+                off += 2
+    return ccs == stored
+
+
+def _decode_scan_nodes(packet: bytes, count: int, node_bytes: int) -> list[ScanPoint]:
+    ct = packet[2]
+    fsa = struct.unpack("<H", packet[4:6])[0]
+    lsa = struct.unpack("<H", packet[6:8])[0]
+    start_angle = (fsa >> 1) / 64.0
+    end_angle = (lsa >> 1) / 64.0
+    if end_angle < start_angle:
+        end_angle += 360.0
+    step = (end_angle - start_angle) / (count - 1) if count > 1 else 0.0
+    is_ring_start = bool(ct & 1)
+
+    points: list[ScanPoint] = []
+    for i in range(count):
+        off = SCAN_PACKET_HEADER_SIZE + i * node_bytes
+        if node_bytes == NODE_BYTES_INTENSITY:
+            quality = packet[off]
+            dist_raw = packet[off + 1] | (packet[off + 2] << 8)
+        elif node_bytes == 4:  # NODE_QUAL16: uint16 intensity + uint16 distance
+            quality = packet[off] | (packet[off + 1] << 8)
+            dist_raw = packet[off + 2] | (packet[off + 3] << 8)
+        else:  # NODE_QUAL0: distance only
+            quality = 1
+            dist_raw = packet[off] | (packet[off + 1] << 8)
+        dist_raw &= 0xFFFC  # low 2 bits carry flags/intensity bits, not distance
+        angle = start_angle + step * i
+        if angle > 360.0:
+            angle -= 360.0
+        distance_mm = dist_raw / 4.0
+        points.append(
+            ScanPoint(
+                quality=quality,
+                angle_deg=angle,
+                distance_mm=distance_mm,
+                is_sync=is_ring_start,
+                is_valid=distance_mm > 0 and (node_bytes == NODE_BYTES_PLAIN or quality > 0),
+            )
+        )
+    return points
+
+
+def _try_parse_scan_packet(buf: bytes) -> tuple[int, list[ScanPoint], int] | None:
+    """Parse one scan packet from the front of ``buf``.
+
+    Returns (ct, points, consumed) or None when the buffer does not yet hold a
+    complete, checksum-valid packet.
+    """
+    if len(buf) < SCAN_PACKET_HEADER_SIZE or bytes(buf[:2]) != SCAN_PACKET_HEAD:
+        return None
+    count = buf[3]
+    for width in _SCAN_NODE_WIDTHS:
+        need = SCAN_PACKET_HEADER_SIZE + count * width
+        if len(buf) < need:
+            continue
+        if _packet_checksum_ok(bytes(buf[:need]), count, width):
+            return buf[2], _decode_scan_nodes(buf, count, width), need
+    return None
+
+
+class _ScanPacketReader:
+    """Buffered reader for AA 55 scan packets over a ``serial.Serial``."""
+
+    def __init__(self, ser: serial.Serial, deadline: float | None = None) -> None:
+        self._ser = ser
+        self._buf = bytearray()
+        self._deadline = deadline
+
+    def _ensure(self, n: int) -> None:
+        while len(self._buf) < n:
+            if self._deadline is not None and time.time() >= self._deadline:
+                raise ConnectionError(
+                    "Timed out waiting for LiDAR scan data. Check the LiDAR is powered and in scan mode."
+                )
+            chunk = self._ser.read(n - len(self._buf))
+            if not chunk:
+                if self._deadline is None:
+                    raise ConnectionError(
+                        "Timed out waiting for LiDAR scan data. "
+                        "Check the LiDAR is powered and in scan mode."
+                    )
+                continue
+            self._buf.extend(chunk)
+
+    def read_packet(self) -> tuple[int, list[ScanPoint]]:
+        while True:
+            self._ensure(SCAN_PACKET_HEADER_SIZE)
+            if bytes(self._buf[:2]) != SCAN_PACKET_HEAD:
+                del self._buf[0]
+                continue
+            count = self._buf[3]
+            parsed = None
+            for width in _SCAN_NODE_WIDTHS:
+                self._ensure(SCAN_PACKET_HEADER_SIZE + count * width)
+                parsed = _try_parse_scan_packet(bytes(self._buf))
+                if parsed is not None:
+                    break
+            if parsed is None:
+                del self._buf[:2]  # bad checksum: resync on the next AA 55
+                continue
+            ct, points, consumed = parsed
+            del self._buf[:consumed]
+            return ct, points
+
+
+# -- Port discovery --
+
+# USB bridge chips YDLIDAR adapters ship with: Silicon Labs CP210x, WCH CH340/CH341.
+_LIDAR_VIDS = {0x10C4, 0x1A86}
+_LIDAR_DESC_HINTS = ("cp210", "ch340", "ch341", "silicon", "usb serial", "usb-serial", "uart")
+_BLUETOOTH_HINTS = ("bthenum", "bluetooth")
+
+
+def _is_bluetooth_port(p: Any) -> bool:
+    blob = f"{getattr(p, 'hwid', '') or ''} {getattr(p, 'description', '') or ''}".lower()
+    return any(h in blob for h in _BLUETOOTH_HINTS)
+
+
+def _is_lidar_adapter(p: Any) -> bool:
+    if _is_bluetooth_port(p):
+        return False
+    if getattr(p, "vid", None) in _LIDAR_VIDS:
+        return True
+    desc = (getattr(p, "description", "") or "").lower()
+    return any(h in desc for h in _LIDAR_DESC_HINTS)
 
 
 def list_ports() -> list[dict[str, str]]:
     """List serial ports that look like YDLIDAR devices."""
     candidates = []
     for p in serial.tools.list_ports.comports():
-        desc = (p.description or "").lower()
-        if "cp210" in desc or "ch340" in desc or "silicon" in desc or "usb serial" in desc:
+        if _is_lidar_adapter(p):
             candidates.append({"port": p.device, "description": p.description, "vid_pid": p.hwid})
     return candidates or [
         {"port": p.device, "description": p.description, "vid_pid": p.hwid}
@@ -179,20 +377,42 @@ def list_ports() -> list[dict[str, str]]:
     ]
 
 
-def probe_port(port: str, baud: int = BAUD_X4) -> dict[str, Any]:
+def candidate_ports() -> list[str]:
+    """Serial ports ordered most-likely-LiDAR first; Bluetooth ports excluded.
+
+    Used by :func:`discover_port` to survive a COM port change after the
+    adapter is replugged into another USB socket.
+    """
+    ports = list(serial.tools.list_ports.comports())
+    preferred = [p.device for p in ports if _is_lidar_adapter(p)]
+    others = [p.device for p in ports if not _is_lidar_adapter(p) and not _is_bluetooth_port(p)]
+    return preferred + others
+
+
+def has_lidar_adapter() -> bool:
+    """True when a CP210x/CH340-style USB-serial adapter is present."""
+    return any(_is_lidar_adapter(p) for p in serial.tools.list_ports.comports())
+
+
+def probe_port(port: str, baud: int = BAUD_X4, timeout: float = 1.0) -> dict[str, Any]:
     """Probe a serial port to see if a YDLIDAR is connected.
 
-    Tries to get device info and health. Returns success/failure with
-    meaningful error messages.
+    Tries to get device info and health across common baud rates. Returns
+    success/failure with meaningful error messages.
     """
     for test_baud in [BAUD_X4, BAUD_X2, BAUD_G4, BAUD_SERIES]:
         try:
-            with serial.Serial(port, test_baud, timeout=1) as ser:
+            with serial.Serial(port, test_baud, timeout=timeout) as ser:
                 ser.reset_input_buffer()
                 ser.reset_output_buffer()
                 try:
+                    _send_cmd(ser, CMD_STOP)
+                    time.sleep(0.05)
+                    ser.reset_input_buffer()
                     info = _get_device_info(ser)
                     health = _get_health(ser)
+                    ser.reset_input_buffer()
+                    _send_cmd(ser, CMD_STOP)
                     return {
                         "success": True,
                         "port": port,
@@ -227,6 +447,20 @@ def probe_port(port: str, baud: int = BAUD_X4) -> dict[str, Any]:
     }
 
 
+def discover_port(timeout: float = 0.3) -> str | None:
+    """Probe candidate serial ports for a responding YDLIDAR; return the first match.
+
+    Auto-discovery for when ``LIDAR_PORT`` is unset or stale: a replugged USB
+    adapter can come back as a different COM number. CP210x/CH340 adapter
+    ports are probed first, then any other non-Bluetooth port. Returns
+    ``None`` when no port answers as a YDLIDAR.
+    """
+    for port in candidate_ports():
+        if probe_port(port, timeout=timeout).get("success"):
+            return port
+    return None
+
+
 def connect(port: str, baud: int | None = None) -> serial.Serial:
     """Open serial connection to the LiDAR.
 
@@ -247,9 +481,8 @@ def connect(port: str, baud: int | None = None) -> serial.Serial:
             ser.reset_input_buffer()
             ser.reset_output_buffer()
             _send_cmd(ser, CMD_STOP)
-            import time
-
             time.sleep(0.1)
+            ser.reset_input_buffer()
             _get_device_info(ser)
             return ser
         except (ConnectionError, serial.SerialException):
@@ -267,7 +500,7 @@ def connect(port: str, baud: int | None = None) -> serial.Serial:
 
 def _get_device_info(ser: serial.Serial) -> LidarDeviceInfo:
     _send_cmd(ser, CMD_DEVICE_INFO)
-    length, resp_type, crc = _read_descriptor(ser)
+    length, resp_type, _ = _read_descriptor(ser)
     if resp_type != RESP_TYPE_DEVICE_INFO:
         raise ConnectionError(f"Expected device info response (0x04), got 0x{resp_type:02x}")
     if length < 5:
@@ -275,18 +508,26 @@ def _get_device_info(ser: serial.Serial) -> LidarDeviceInfo:
     data = _read_response_data(ser, length)
 
     model = data[0]
-    fm_minor = data[1]
-    fm_major = data[2]
-    hw = data[3]
-    serial_bytes = data[4 : 4 + 16] if len(data) >= 20 else data[4:]
-    serial_str = serial_bytes.rstrip(b"\x00").decode("ascii", errors="replace")
+    firmware_raw = struct.unpack("<H", data[1:3])[0]
+    hardware = data[3]
+    serial_bytes = data[4:20].split(b"\x00", 1)[0]
+    if serial_bytes and all(32 <= b < 127 for b in serial_bytes):
+        serial_str = serial_bytes.decode("ascii")
+    else:
+        serial_str = data[4:20].rstrip(b"\x00").hex()
 
-    return LidarDeviceInfo(model, fm_minor, fm_major, hw, serial_str)
+    return LidarDeviceInfo(
+        model=model,
+        firmware_minor=firmware_raw & 0xFF,
+        firmware_major=(firmware_raw >> 8) & 0xFF,
+        hardware=hardware,
+        serial=serial_str,
+    )
 
 
 def _get_health(ser: serial.Serial) -> LidarHealth:
     _send_cmd(ser, CMD_HEALTH)
-    length, resp_type, crc = _read_descriptor(ser)
+    length, resp_type, _ = _read_descriptor(ser)
     if resp_type != RESP_TYPE_HEALTH:
         raise ConnectionError(f"Expected health response (0x06), got 0x{resp_type:02x}")
     data = _read_response_data(ser, length)
@@ -298,11 +539,9 @@ def _get_health(ser: serial.Serial) -> LidarHealth:
 def scan_once(ser: serial.Serial, timeout_s: float = 2.0) -> ScanResult:
     """Perform a single 360-degree scan and return all points.
 
-    Sends a scan command, reads all points until a full rotation is captured
-    (detected by the sync flag on each point).
+    Sends a scan command and reads AA 55 packets until a full rotation is
+    captured (next ring-start packet), bounded by ``timeout_s``.
     """
-    import time
-
     ser.timeout = max(0.1, timeout_s / 10)
 
     _send_cmd(ser, CMD_STOP)
@@ -310,76 +549,64 @@ def scan_once(ser: serial.Serial, timeout_s: float = 2.0) -> ScanResult:
     ser.reset_input_buffer()
 
     _send_cmd(ser, CMD_SCAN)
-    length, resp_type, crc = _read_descriptor(ser)
+    length, resp_type, _ = _read_descriptor(ser)
     if resp_type != RESP_TYPE_SCAN:
         raise ConnectionError(f"Expected scan response (0x81), got 0x{resp_type:02x}")
 
-    points: list[ScanPoint] = []
     start_time = time.time()
-    synced_once = False
-    sync_count = 0
+    deadline = start_time + timeout_s
+    reader = _ScanPacketReader(ser, deadline=deadline)
+    points: list[ScanPoint] = []
+    lap_started = False
 
-    while time.time() - start_time < timeout_s:
-        raw = _read_strict(ser, 5)
-        quality_byte = raw[0]
-        angle_raw = struct.unpack("<H", raw[1:3])[0]
-        dist_raw = struct.unpack("<H", raw[3:5])[0]
+    try:
+        while time.time() < deadline:
+            ct, packet_points = reader.read_packet()
+            if ct & 1:  # ring-start packet: first packet of a lap
+                if lap_started:
+                    break
 
-        is_sync = bool(quality_byte & 0x80)
-        quality = quality_byte & 0x7F
-        angle_deg = angle_raw / 64.0
-        distance_mm = dist_raw / 4.0
-        is_valid = quality > 0 and dist_raw > 0
-
-        point = ScanPoint(
-            quality=quality,
-            angle_deg=angle_deg,
-            distance_mm=distance_mm,
-            is_sync=is_sync,
-            is_valid=is_valid,
-        )
-
-        if is_sync:
-            sync_count += 1
-            if synced_once and sync_count >= 2:
-                break
-            synced_once = True
-
-        points.append(point)
+                lap_started = True
+            points.extend(packet_points)
+    except ConnectionError:
+        if not points:
+            raise
 
     duration = (time.time() - start_time) * 1000
     return ScanResult(points=points, point_count=len(points), duration_ms=duration)
 
 
+# Per-stream packet readers and buffered points (keyed by id(serial)).
+_stream_readers: dict[int, _ScanPacketReader] = {}
+_stream_pending: dict[int, deque[ScanPoint]] = {}
+
+
 def stream_start(ser: serial.Serial) -> None:
     """Start continuous scan streaming."""
     _send_cmd(ser, CMD_STOP)
-    import time
-
     time.sleep(0.05)
     ser.reset_input_buffer()
     _send_cmd(ser, CMD_SCAN)
-    length, resp_type, crc = _read_descriptor(ser)
+    length, resp_type, _ = _read_descriptor(ser)
     if resp_type != RESP_TYPE_SCAN:
         raise ConnectionError(f"Expected scan response (0x81), got 0x{resp_type:02x}")
+    _stream_readers[id(ser)] = _ScanPacketReader(ser)
+    _stream_pending[id(ser)] = deque()
 
 
 def stream_read_point(ser: serial.Serial) -> ScanPoint | None:
     """Read a single scan point from an active stream."""
-    raw = _read_strict(ser, 5)
-    quality_byte = raw[0]
-    angle_raw = struct.unpack("<H", raw[1:3])[0]
-    dist_raw = struct.unpack("<H", raw[3:5])[0]
-
-    return ScanPoint(
-        quality=quality_byte & 0x7F,
-        angle_deg=angle_raw / 64.0,
-        distance_mm=dist_raw / 4.0,
-        is_sync=bool(quality_byte & 0x80),
-        is_valid=(quality_byte & 0x7F) > 0 and dist_raw > 0,
-    )
+    pending = _stream_pending.get(id(ser))
+    if pending is None:
+        raise ConnectionError("Stream not started: call stream_start() first")
+    while not pending:
+        _, points = _stream_readers[id(ser)].read_packet()
+        pending.extend(points)
+    return pending.popleft()
 
 
 def stream_stop(ser: serial.Serial) -> None:
     """Stop scan streaming."""
+    _stream_readers.pop(id(ser), None)
+    _stream_pending.pop(id(ser), None)
     _send_cmd(ser, CMD_STOP)

@@ -52,9 +52,11 @@ def lidar_status_resource() -> str:
         ver = version("lidar-mcp")
     except Exception:
         ver = "0.0.0"
+    from lidar_mcp.ydlidar_driver import has_lidar_adapter
+
     return json.dumps(
         {
-            "configured": bool(os.environ.get("LIDAR_PORT", "")),
+            "configured": bool(os.environ.get("LIDAR_PORT", "").strip()) or has_lidar_adapter(),
             "ports": {"sse": 11075, "api": 11228, "web": 11227},
             "version": ver,
         }

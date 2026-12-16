@@ -1,8 +1,15 @@
 """Web backend tests — REST shape only, no LiDAR hardware required."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from lidar_mcp import webapp
+from lidar_mcp.tools import lidar_tools
+
+
+@pytest.fixture(autouse=True)
+def _no_hardware_probe(monkeypatch):
+    monkeypatch.setattr(lidar_tools, "discover_port", lambda *a, **k: None)
 
 
 def _client() -> TestClient:

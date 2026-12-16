@@ -19,6 +19,8 @@ from lidar_mcp.ydlidar_driver import (
     ScanPoint,
     ScanResult,
     connect,
+    discover_port,
+    has_lidar_adapter,  # noqa: F401 - re-exported for server/webapp status
     list_ports,
     probe_port,
     scan_once,
@@ -37,8 +39,26 @@ def _error_response(operation: str, exc: BaseException) -> dict[str, Any]:
     return {"success": False, "message": f"{operation} failed: {exc}", "data": {}}
 
 
+def resolve_port(port: str = "") -> str:
+    """Resolve the LiDAR serial port.
+
+    Order: explicit ``port`` argument, then ``LIDAR_PORT`` when that port is
+    still present, else auto-discover by probing candidate adapter ports
+    (handles a COM number changing after replugging the USB adapter).
+    """
+    if port:
+        return port
+    configured = os.environ.get("LIDAR_PORT", "").strip()
+    if configured and configured in {p["port"] for p in list_ports()}:
+        return configured
+    discovered = discover_port()
+    if discovered:
+        return discovered
+    return configured
+
+
 def _get_port() -> str:
-    return os.environ.get("LIDAR_PORT", "")
+    return resolve_port()
 
 
 def _get_baud() -> int:
@@ -261,7 +281,7 @@ async def lidar_scan(
     lidar_scan(operation="map", source="live", format="svg")
     lidar_scan(operation="diff", scan_a="scan-20260906-120000", scan_b="scan-20260906-120500")
     """
-    resolved_port = port or _get_port()
+    resolved_port = resolve_port(port)
 
     if operation == "ports":
         ports = list_ports()
@@ -301,6 +321,7 @@ async def lidar_scan(
                 "message": f"Scan complete: {result.point_count} points "
                 f"({len(valid)} valid) in {result.duration_ms:.0f} ms",
                 "data": {
+                    "port": resolved_port,
                     "point_count": result.point_count,
                     "valid_count": len(valid),
                     "duration_ms": result.duration_ms,

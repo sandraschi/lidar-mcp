@@ -10,6 +10,9 @@ from lidar_mcp.ydlidar_driver import ScanPoint, ScanResult
 def _no_lidar_env(monkeypatch):
     monkeypatch.delenv("LIDAR_PORT", raising=False)
     monkeypatch.delenv("LIDAR_BAUD", raising=False)
+    # Never touch real hardware from tests.
+    monkeypatch.setattr(lidar_tools, "list_ports", lambda: [])
+    monkeypatch.setattr(lidar_tools, "discover_port", lambda *a, **k: None)
 
 
 async def test_ports_operation_lists_detected(monkeypatch):
@@ -39,6 +42,29 @@ async def test_scan_without_port_explains_setup():
     result = await lidar_tools.lidar_scan(operation="scan")
     assert result["success"] is False
     assert "LIDAR_PORT" in result["message"]
+
+
+def test_resolve_port_autodiscovers_when_unset(monkeypatch):
+    monkeypatch.setattr(lidar_tools, "discover_port", lambda *a, **k: "COM9")
+    assert lidar_tools.resolve_port() == "COM9"
+
+
+def test_resolve_port_uses_configured_when_present(monkeypatch):
+    monkeypatch.setenv("LIDAR_PORT", "COM4")
+    monkeypatch.setattr(lidar_tools, "list_ports", lambda: [{"port": "COM4"}])
+
+    def _must_not_probe(*a, **k):
+        raise AssertionError("discovery should not run when LIDAR_PORT is present")
+
+    monkeypatch.setattr(lidar_tools, "discover_port", _must_not_probe)
+    assert lidar_tools.resolve_port() == "COM4"
+
+
+def test_resolve_port_reprobes_when_configured_port_gone(monkeypatch):
+    monkeypatch.setenv("LIDAR_PORT", "COM9")
+    monkeypatch.setattr(lidar_tools, "list_ports", lambda: [{"port": "COM12"}])
+    monkeypatch.setattr(lidar_tools, "discover_port", lambda *a, **k: "COM12")
+    assert lidar_tools.resolve_port() == "COM12"
 
 
 async def test_status_error_path_uses_helper(monkeypatch):
@@ -137,6 +163,22 @@ async def test_scan_success_returns_point_cloud(monkeypatch):
     assert result["data"]["point_count"] == 2
     assert result["data"]["valid_count"] == 1
     assert result["data"]["points"][0]["angle_deg"] == 0.0
+
+
+async def test_scan_reports_autodiscovered_port(monkeypatch):
+    monkeypatch.setattr(lidar_tools, "discover_port", lambda *a, **k: "COM9")
+    monkeypatch.setattr(lidar_tools, "connect", lambda port, baud=None: _FakeSer())
+    monkeypatch.setattr(lidar_tools, "stream_stop", lambda ser: None)
+    monkeypatch.setattr(
+        lidar_tools,
+        "scan_once",
+        lambda ser, timeout_s=2.0: ScanResult(
+            points=_two_points(), point_count=2, duration_ms=12.0
+        ),
+    )
+    result = await lidar_tools.lidar_scan(operation="scan")
+    assert result["success"] is True
+    assert result["data"]["port"] == "COM9"
 
 
 async def test_health_card_success_summarises_scan(monkeypatch):
