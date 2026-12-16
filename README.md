@@ -32,7 +32,34 @@ nodes).
 - Rich Prefab card with point cloud summary (min/max distance, valid count)
 - All over a $30-$80 USB sensor - no ROS, no Python SDK, no compilation
 
-## Quick Install
+## Install
+
+### Claude Desktop (Windows) - one line
+
+Claude Desktop only (`.mcpb` bundles are not read by Cursor, VS Code or Claude Code):
+
+```powershell
+irm https://github.com/sandraschi/lidar-mcp/releases/latest/download/install.ps1 | iex
+```
+
+This downloads the `lidar-mcp.mcpb` bundle from the latest release, verifies its
+SHA256, installs it as a Claude Desktop extension and installs `uv` first if it
+is missing. Quit Claude Desktop from the tray and relaunch after installing.
+
+### Other MCP clients (uvx)
+
+```json
+{
+  "mcpServers": {
+    "lidar": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/sandraschi/lidar-mcp", "lidar-mcp"]
+    }
+  }
+}
+```
+
+### From source
 
 ```json
 {
@@ -41,7 +68,7 @@ nodes).
       "command": "uv",
       "args": ["--directory", "C:\\path\\to\\lidar-mcp", "run",
                "python", "-m", "lidar_mcp.main"],
-      "env": { "PYTHONUNBUFFERED": "1", "LIDAR_PORT": "COM3" }
+      "env": { "PYTHONUNBUFFERED": "1" }
     }
   }
 }
@@ -53,6 +80,8 @@ and the server auto-discovers the sensor. Plug in the LiDAR, run
 `claude_desktop_config.json`, restart. See [INSTALL.md](INSTALL.md).
 
 Releases: [github.com/sandraschi/lidar-mcp/releases](https://github.com/sandraschi/lidar-mcp/releases).
+Each release carries `lidar-mcp-v<version>.mcpb`, the stable `lidar-mcp.mcpb`,
+`install.ps1`, and the Python wheel and sdist.
 
 > Windows note: the CP2102 USB-to-UART adapter needs the Silicon Labs CP210x
 > driver. If Device Manager shows "CP2102 USB to UART Bridge Controller" with
@@ -102,7 +131,9 @@ avoidance. `ros-mcp` bridges it into a full ROS 2 ecosystem.
 
 ## Requirements
 
-- Python 3.12+ with `uv`
+- Claude Desktop (Windows) - the one-line installer adds `uv` automatically; no
+  manual Python setup is needed. Other clients need `uvx` (from `uv`) for the
+  config above; from-source installs need Python 3.12+ and `uv`.
 - YDLIDAR X2, X4, G1, G4, T-mini Plus, S2, S4, S2B, or S4B LiDAR ($30-80 on AliExpress/Amazon)
 - USB port (USB 2.0 minimum, USB 3.0 recommended for G4/S2 high-rate modes)
 

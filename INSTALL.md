@@ -6,23 +6,33 @@
 |------|---------|---------|
 | Claude Desktop | Required MCP host | [download](https://claude.ai/download) |
 | Git | Clone repo (Options C/D) | `winget install Git.Git` |
-| Python + uv | Run server (Options C/D) | `winget install astral-sh.uv` |
+| uv | Run server (other clients / from source; the Claude extension installer adds it for you) | `winget install astral-sh.uv` |
 | YDLIDAR sensor | LiDAR hardware | See Buying Guide in `llms-full.txt` |
 
-## Option A — Plug and Play (Recommended)
+## Option A - Plug and Play (Recommended)
 
 1. Plug the YDLIDAR into a USB port.
    On Windows the adapter is a Silicon Labs CP2102: if no COM port appears, install
    the CP210x driver (Windows Update or Microsoft Update Catalog;
    `pnputil /add-driver silabser.inf /install`).
-2. Find the port: `lidar_scan(operation="ports")` (optional - the server
-   auto-discovers the adapter when `LIDAR_PORT` is unset or stale)
-3. Set `LIDAR_PORT` in the Claude Desktop config if you want to pin it (see Option C)
-4. Done
+2. Install the Claude Desktop extension with Option B (one line).
+3. Done - no port setting is required; the server auto-discovers the adapter.
 
-## Option B — mcpb CLI
+## Option B - Claude Desktop extension (one line)
 
-Not yet available. Coming in a future release.
+Claude Desktop on Windows only:
+
+```powershell
+irm https://github.com/sandraschi/lidar-mcp/releases/latest/download/install.ps1 | iex
+```
+
+The installer fetches the latest `lidar-mcp.mcpb` bundle, verifies its SHA256,
+installs `uv` first if it is missing, and registers the extension with Claude
+Desktop. Quit Claude Desktop from the tray and relaunch afterwards.
+
+Manual alternative: download `lidar-mcp.mcpb` from the
+[latest release](https://github.com/sandraschi/lidar-mcp/releases/latest) and
+double-click it.
 
 ## Option C1 — Web Console (no Claude needed)
 

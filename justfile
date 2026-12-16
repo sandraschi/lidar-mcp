@@ -50,6 +50,10 @@ web-build:
 gates:
     uv run ruff check src/ tests/; uv run ruff format src/ tests/ --check; uv run pyright src/; uv run pytest tests/ -q; Push-Location webapp; bun run check; bun run biome:ci; Pop-Location
 
+# Bundle for Claude Desktop (MCPB) - wipes + recopies src -> mcpb/src first
+mcpb-pack:
+    pwsh.exe -NoProfile -ExecutionPolicy Bypass -File scripts/mcpb-pack.ps1
+
 # CI shorthand (fleet `just ci` / `certify` contract)
 ci: gates
 

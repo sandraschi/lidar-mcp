@@ -19,6 +19,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Model names follow the YDLIDAR SDK enum (6 = X4, 5 = G4, 151 = TminiPlus, ...)
 
 ### Added
+- MCPB bundle for Claude Desktop (`mcpb/manifest.json`, icon, 3-4-100 prompts:
+  system.md 3412 words, user.md 4488 words, examples.json 110 entries;
+  `just mcpb-pack` -> `dist/lidar-mcp-v0.5.0.mcpb`, `lidar-mcp.mcpb`,
+  `install.ps1`). `python -m lidar_mcp` entry point added for the bundle.
 - Port auto-discovery: `LIDAR_PORT` is now an optional hint. If unset, or the
   configured port no longer exists after replugging the adapter, the driver
   probes CP210x/CH340 USB-serial ports (Bluetooth COM ports excluded) and uses
