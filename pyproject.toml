@@ -21,6 +21,12 @@ dev = [
     "pytest-asyncio>=0.24",
     "pre-commit>=4.6.2",
     "pyright>=1.1.414",
+    "pyinstaller>=6.22.3",
+    "pefile>=2024.8.26",
+    "altgraph>=0.17.5",
+    "pywinauto>=0.6.9",
+    "pillow>=13.0.0",
+    "pytesseract>=0.3.13",
 ]
 
 [project.scripts]
@@ -40,6 +46,9 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "T20"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["T201"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

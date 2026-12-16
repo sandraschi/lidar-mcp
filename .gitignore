@@ -17,6 +17,11 @@ mcpb/src/
 reports/
 native/target/
 native/gen/
+native/resources/*.exe
+native/binaries/
+build/
+cua-reports/*.png
+cua-reports/nav/
 
 # editor and agent backup files
 *.bak-*

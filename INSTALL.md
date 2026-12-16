@@ -4,10 +4,20 @@
 
 | Tool | Purpose | Install |
 |------|---------|---------|
-| Claude Desktop | Required MCP host | [download](https://claude.ai/download) |
+| Claude Desktop | Required MCP host (extension options) | [download](https://claude.ai/download) |
 | Git | Clone repo (Options C/D) | `winget install Git.Git` |
-| uv | Run server (other clients / from source; the Claude extension installer adds it for you) | `winget install astral-sh.uv` |
+| uv | Run server (other clients / from source; the installers add it for you) | `winget install astral-sh.uv` |
 | YDLIDAR sensor | LiDAR hardware | See Buying Guide in `llms-full.txt` |
+
+## Option 0 - Desktop app installer (Windows, includes the web console)
+
+1. Download `lidar-mcp-0.5.0-setup.exe` from the
+   [latest release](https://github.com/sandraschi/lidar-mcp/releases/latest).
+2. Run it. It is unsigned: SmartScreen may warn - choose **More info > Run anyway**.
+3. It installs per-user to `%LOCALAPPDATA%\lidar-mcp` (no admin) with the
+   desktop shell, embedded backend and the 17-page web console. Start `lidar-mcp`
+   from the Start menu; the backend listens on `127.0.0.1:11228`.
+4. Plug in the LiDAR - the sensor is auto-discovered, no port setting needed.
 
 ## Option A - Plug and Play (Recommended)
 

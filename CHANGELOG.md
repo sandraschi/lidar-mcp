@@ -19,6 +19,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Model names follow the YDLIDAR SDK enum (6 = X4, 5 = G4, 151 = TminiPlus, ...)
 
 ### Added
+- Windows desktop app: Tauri 2 shell (`native/`) with embedded FastAPI backend
+  (PyInstaller sidecar) and the 17-page web console, NSIS installer
+  `lidar-mcp-0.5.0-setup.exe` (per-user, 43 MB). Frontend uses an absolute
+  API base in production (CSP + CORS allow `tauri.localhost`), backend supports
+  `PORT`/`HOST`, `_MEIPASS` SPA dir and `%LOCALAPPDATA%\lidar-mcp\data` when
+  frozen, plus `GET /api/v1/request-log` for the CUA backend-receipt proof.
+  `just build-native` and `just cua-nsis-test`; CUA NSIS smoke 12/12 phases
+  passed on the shipped installer (`cua-reports/cua-result.json`).
 - MCPB bundle for Claude Desktop (`mcpb/manifest.json`, icon, 3-4-100 prompts:
   system.md 3412 words, user.md 4488 words, examples.json 110 entries;
   `just mcpb-pack` -> `dist/lidar-mcp-v0.5.0.mcpb`, `lidar-mcp.mcpb`,

@@ -54,6 +54,14 @@ gates:
 mcpb-pack:
     pwsh.exe -NoProfile -ExecutionPolicy Bypass -File scripts/mcpb-pack.ps1
 
+# Build the Tauri NSIS desktop installer (frontend -> sidecar -> Rust -> NSIS)
+build-native:
+    $env:Path = "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\.bun\bin;$env:Path"; Set-Location '{{justfile_directory()}}\native'; powershell.exe -NoProfile -ExecutionPolicy Bypass -File '{{justfile_directory()}}\native\build.ps1'
+
+# CUA smoke test on the NSIS installer (install -> launch -> walk -> uninstall)
+cua-nsis-test:
+    pwsh.exe -NoProfile -ExecutionPolicy Bypass -File scripts/just/cua-nsis-test.ps1
+
 # CI shorthand (fleet `just ci` / `certify` contract)
 ci: gates
 

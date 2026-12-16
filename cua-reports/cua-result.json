@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "smoke_version": 18,
+  "product": "lidar-mcp",
+  "installer": "lidar-mcp_0.5.0_x64-setup.exe",
+  "installer_sha256": "4aee5d9d63aa71a70ca95ee6cccc8560d0e46c2a0aeecfe3606a67bf776b2de6",
+  "installer_size": 45413314,
+  "pywinauto": true,
+  "backend_receipt_proof": true,
+  "phases": [
+    {
+      "name": "Kill stale processes",
+      "ok": true
+    },
+    {
+      "name": "Install NSIS",
+      "ok": true
+    },
+    {
+      "name": "Launch app",
+      "ok": true
+    },
+    {
+      "name": "Verify window",
+      "ok": true
+    },
+    {
+      "name": "Screenshot",
+      "ok": true
+    },
+    {
+      "name": "Feature route",
+      "ok": true
+    },
+    {
+      "name": "Check diagnostics",
+      "ok": true
+    },
+    {
+      "name": "WebView bridge",
+      "ok": true
+    },
+    {
+      "name": "Nav click-through",
+      "ok": true
+    },
+    {
+      "name": "Backend-receipt proof",
+      "ok": true
+    },
+    {
+      "name": "Analyze app logs",
+      "ok": true
+    },
+    {
+      "name": "Uninstall",
+      "ok": true
+    }
+  ],
+  "passed": 12,
+  "failed": 0,
+  "all_passed": true,
+  "finished_at": "2026-12-16T22:40:24.089057+00:00"
+}

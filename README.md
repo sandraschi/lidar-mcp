@@ -34,7 +34,26 @@ nodes).
 
 ## Install
 
-### Claude Desktop (Windows) - one line
+### Desktop app (Windows) - installer with the web console
+
+Download and run **`lidar-mcp-0.5.0-setup.exe`** from the
+[latest release](https://github.com/sandraschi/lidar-mcp/releases/latest):
+
+```powershell
+irm https://github.com/sandraschi/lidar-mcp/releases/latest/download/lidar-mcp-0.5.0-setup.exe -OutFile lidar-mcp-0.5.0-setup.exe
+.\lidar-mcp-0.5.0-setup.exe
+```
+
+Installs the desktop shell plus the embedded backend and the full 17-page web
+console (API on 127.0.0.1:11228, per-user install in `%LOCALAPPDATA%\lidar-mcp`,
+no admin). Start it from the Start menu - the window opens with Dashboard,
+Console, Scope, Mapper, Diff Lab, Scan Library and the rest.
+
+The installer is unsigned, so Windows SmartScreen may show a warning: choose
+**More info > Run anyway**. Antivirus may flag the packed Python backend on
+first run; it is built locally from this repository's source.
+
+### Claude Desktop extension (Windows) - one line
 
 Claude Desktop only (`.mcpb` bundles are not read by Cursor, VS Code or Claude Code):
 
@@ -89,6 +108,8 @@ Each release carries `lidar-mcp-v<version>.mcpb`, the stable `lidar-mcp.mcpb`,
 > or Microsoft Update Catalog) - see [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Web Console (v0.4+)
+
+The desktop installer above ships the console. To run it from source instead:
 
 ```powershell
 .\start.ps1   # API 11228 + SPA, browser auto-opens
