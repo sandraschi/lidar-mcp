@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { api, apiUrl } from "../lib/api";
 import { useLlm } from "../store/llm";
 
 export default function Settings() {
@@ -41,7 +41,7 @@ export default function Settings() {
   };
 
   const installOllama = async () => {
-    const r = await fetch("/api/llm/install", {
+    const r = await fetch(apiUrl("/api/llm/install"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ engine: "ollama" }),
@@ -49,7 +49,7 @@ export default function Settings() {
     if (r.success) {
       setJob(r.data.job_id);
       const t = window.setInterval(async () => {
-        const s = await fetch(`/api/llm/install/status?job_id=${r.data.job_id}`).then((x) =>
+        const s = await fetch(apiUrl(`/api/llm/install/status?job_id=${r.data.job_id}`)).then((x) =>
           x.json(),
         );
         setMsg(`Install: ${s.data.status} — ${s.data.engine}`);

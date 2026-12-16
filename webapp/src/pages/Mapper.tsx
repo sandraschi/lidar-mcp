@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { api, type ScanPoint } from "../lib/api";
+import { api, apiUrl, type ScanPoint } from "../lib/api";
 
 interface Pose {
   x: number;
@@ -45,7 +45,7 @@ export default function Mapper() {
       const pts: { x: number; y: number }[] = [];
       for (const p of poses) {
         if (!p.scanId) continue;
-        const resp = await fetch(`/api/scans/${encodeURIComponent(p.scanId)}`);
+        const resp = await fetch(apiUrl(`/api/scans/${encodeURIComponent(p.scanId)}`));
         const body = await resp.json();
         if (!body.success) throw new Error(body.message);
         pts.push(...transformPoints(body.data.points as ScanPoint[], p));

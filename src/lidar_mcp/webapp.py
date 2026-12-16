@@ -18,6 +18,7 @@ import inspect
 import json
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -33,8 +34,9 @@ from lidar_mcp.tools import lidar_tools
 
 logger = logging.getLogger(__name__)
 
-API_PORT = int(os.environ.get("LIDAR_API_PORT", "11228"))
+API_PORT = int(os.environ.get("LIDAR_API_PORT") or os.environ.get("PORT") or "11228")
 DEV_FRONTEND = int(os.environ.get("LIDAR_WEB_PORT", "11227"))
+_TAURI = os.environ.get("LIDAR_MCP_TAURI", "") == "1" or bool(getattr(sys, "frozen", False))
 
 _STARTED = time.monotonic()
 
@@ -74,6 +76,22 @@ logging.getLogger().addHandler(_RingHandler())
 
 app = FastAPI(title="lidar-mcp web backend", version=_version())
 
+# --- request log (backend-receipt proof for the CUA smoke test) -------------
+
+_REQUEST_LOG: collections.deque[dict[str, Any]] = collections.deque(maxlen=200)
+_REQUEST_COUNT = [0]
+
+
+@app.middleware("http")
+async def _record_request(request: Request, call_next):
+    response = await call_next(request)
+    _REQUEST_COUNT[0] += 1
+    _REQUEST_LOG.append(
+        {"ts": time.strftime("%H:%M:%S"), "method": request.method, "path": request.url.path}
+    )
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -81,11 +99,16 @@ app.add_middleware(
         f"http://localhost:{DEV_FRONTEND}",
         f"http://127.0.0.1:{API_PORT}",
         f"http://localhost:{API_PORT}",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+        "tauri://localhost",
     ],
     # Unconditional LAN + Tailscale regex (fleet CORS standard): the Pi-served
-    # UI must work from laptop/phone browsers, not just localhost.
+    # UI must work from laptop/phone browsers, not just localhost. Tauri webview
+    # origins (tauri.localhost / tauri://localhost) are allowed too.
     allow_origin_regex=(
-        r"http://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+"
+        r"(?:https?|tauri)://(localhost|127\.0\.0\.1|tauri\.localhost"
+        r"|10\.\d+\.\d+\.\d+"
         r"|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+"
         r"|100\.\d+\.\d+\.\d+)(:\d+)?"
     ),
@@ -138,6 +161,7 @@ async def api_status() -> dict[str, Any]:
         "saved_scans": len(saved),
         "lidar_configured": bool(os.environ.get("LIDAR_PORT", "").strip())
         or lidar_tools.has_lidar_adapter(),
+        "tauri": _TAURI,
         "ports": {"sse": 11075, "api": API_PORT, "web": DEV_FRONTEND},
     }
 
@@ -501,6 +525,12 @@ async def api_companion(companion_id: str) -> dict[str, Any]:
     return await companions.probe_companion(await _client(), companion_id)
 
 
+@app.get("/api/v1/request-log")
+async def api_request_log() -> dict[str, Any]:
+    """Request counter for the CUA backend-receipt proof (never a placeholder)."""
+    return {"count": _REQUEST_COUNT[0], "requests": list(_REQUEST_LOG)}
+
+
 # --- shutdown (fleet launcher contract) -------------------------------------
 
 
@@ -519,6 +549,9 @@ async def api_shutdown() -> dict[str, Any]:
 
 
 def _dist_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+        return base / "webapp" / "dist"
     return Path(__file__).resolve().parents[2] / "webapp" / "dist"
 
 

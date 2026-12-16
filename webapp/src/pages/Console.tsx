@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import PolarPlot from "../components/PolarPlot";
-import { api, type ScanData } from "../lib/api";
+import { api, apiUrl, type ScanData } from "../lib/api";
 
 function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -34,7 +34,7 @@ export default function Console() {
   const runStatus = async () => {
     setBusy(true);
     try {
-      const r = await fetch("/api/status").then((x) => x.json());
+      const r = await fetch(apiUrl("/api/status")).then((x) => x.json());
       setStatus(JSON.stringify(r, null, 2));
     } catch (e) {
       setStatus(String(e));

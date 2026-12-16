@@ -59,6 +59,14 @@ def _repo_root() -> Path:
 
 
 def _keystore_path() -> Path:
+    override = os.environ.get("LIDAR_DATA_DIR", "")
+    if override:
+        return Path(override) / "llm_keys.json"
+    import sys
+
+    if getattr(sys, "frozen", False):
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        return Path(base) / "lidar-mcp" / "data" / "llm_keys.json"
     return _repo_root() / "data" / "llm_keys.json"
 
 

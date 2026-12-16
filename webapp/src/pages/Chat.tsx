@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { api, apiUrl } from "../lib/api";
 import { useLlm } from "../store/llm";
 import { useAsync } from "./Console";
 
@@ -79,7 +79,7 @@ export default function Chat() {
     setBusy(true);
     try {
       const system = `${skills.data ?? ""}\n${personaPrompt}`.trim();
-      const resp = await fetch("/api/llm/chat/stream", {
+      const resp = await fetch(apiUrl("/api/llm/chat/stream"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

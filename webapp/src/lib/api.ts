@@ -1,6 +1,16 @@
 // Typed REST client for the lidar-mcp web backend (11228).
-// Same-origin in prod (backend serves dist/), Vite-proxied in dev.
+// Dev (Vite 11227): relative URLs go through the dev proxy.
+// Production (Tauri webview at tauri://localhost, or a served build): the
+// backend is addressed by absolute URL on 127.0.0.1:11228.
 // Chat NEVER touches providers directly — always POST /api/llm/chat.
+
+const viteEnv = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
+export const API_BASE = viteEnv?.DEV ? "" : "http://127.0.0.1:11228";
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}${path}`;
+}
 
 export interface ScanPoint {
   angle_deg: number;
@@ -24,7 +34,7 @@ export interface ApiResult<T> {
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
-  const resp = await fetch(path, {
+  const resp = await fetch(apiUrl(path), {
     headers: { "content-type": "application/json" },
     ...init,
   });
@@ -33,8 +43,8 @@ async function req<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
 }
 
 export const api = {
-  health: () => fetch("/api/health").then((r) => r.json()),
-  status: () => fetch("/api/status").then((r) => r.json()),
+  health: () => fetch(apiUrl("/api/health")).then((r) => r.json()),
+  status: () => fetch(apiUrl("/api/status")).then((r) => r.json()),
   dashboard: () =>
     req<{ kpis: { name: string; value: string | number; hint: string }[] }>("/api/dashboard"),
   ports: () =>
@@ -163,7 +173,7 @@ export const api = {
       body: JSON.stringify({ provider, api_key }),
     }),
   llmClearKey: (provider: string) =>
-    fetch(`/api/settings/llm/key?provider=${encodeURIComponent(provider)}`, {
+    fetch(apiUrl(`/api/settings/llm/key?provider=${encodeURIComponent(provider)}`), {
       method: "DELETE",
     }).then((r) => r.json()),
 };

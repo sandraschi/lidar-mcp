@@ -10,6 +10,7 @@ import logging
 import math
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -73,7 +74,13 @@ _MAX_GRID = 200
 def _scans_dir() -> Path:
     """Directory for persisted scans (LIDAR_DATA_DIR overrides for tests)."""
     override = os.environ.get("LIDAR_DATA_DIR", "")
-    path = Path(override) if override else Path(__file__).resolve().parents[3] / "data" / "scans"
+    if override:
+        path = Path(override)
+    elif getattr(sys, "frozen", False):
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        path = Path(base) / "lidar-mcp" / "data" / "scans"
+    else:
+        path = Path(__file__).resolve().parents[3] / "data" / "scans"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

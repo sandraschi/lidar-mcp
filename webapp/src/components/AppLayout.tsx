@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { waitForBackend } from "../lib/api";
+import { apiUrl, waitForBackend } from "../lib/api";
 import ErrorBoundary from "./ErrorBoundary";
 
 const NAV: {
@@ -162,7 +162,7 @@ export function BackendDot({ testid = "backend-dot" }: { testid?: string }) {
   useEffect(() => {
     waitForBackend((state) => setOk(state));
     const t = setInterval(() => {
-      fetch("/api/health")
+      fetch(apiUrl("/api/health"))
         .then((r) => setOk(r.ok))
         .catch(() => setOk(false));
     }, 15000);
