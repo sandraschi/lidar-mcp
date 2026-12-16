@@ -14,8 +14,13 @@ this repo. No ROS, no SDK, no account, no money beyond the hardware.
 2. `uv sync` (Python 3.12+ via uv)
 3. Plug the LiDAR into a **direct USB port** (no hub for first test).
 4. Device Manager → Ports → note `COMx`. Motor should spin.
-5. Copy `.env.example` to `.env`, set `LIDAR_PORT=COMx`.
-6. `.\start.ps1` → browser opens the Console → Status → Scan once.
+5. Optional: copy `.env.example` to `.env` and set `LIDAR_PORT=COMx`. The server
+   also auto-discovers the CP210x/CH340 adapter when the port changes or is unset.
+6. `.\start.ps1` -> browser opens the Console -> Status -> Scan once.
+
+If step 4 shows no COM port (Device Manager: "CP2102 USB to UART Bridge Controller"
+with a warning icon), install the Silicon Labs CP210x driver first - see
+[Troubleshooting](TROUBLESHOOTING.md).
 
 ## Webapp path (no Claude needed)
 

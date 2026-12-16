@@ -8,11 +8,15 @@ All LiDAR operations go through this single portmanteau tool.
 
 | operation | Parameters | Description |
 |-----------|-----------|-------------|
-| `ports` | — | List all serial ports, auto-detect LiDAR candidates |
-| `status` | `port` | Device info, firmware version, health, error codes |
+| `ports` | - | List all serial ports, auto-detect LiDAR candidates |
+| `status` | `port` | Device info, firmware version, health, error codes (port auto-discovered when omitted) |
 | `scan` | `port`, `timeout_s` | Single 360-degree scan, returns full point cloud |
 | `stream_start` | `port` | Begin continuous scan streaming (SSE mode only) |
 | `stream_stop` | `port` | Stop streaming |
+
+Port resolution: explicit `port` argument, then `LIDAR_PORT` if that port
+exists, else auto-discovery by probing CP210x/CH340 adapter ports (Bluetooth
+ports excluded). A stale `LIDAR_PORT` falls back to discovery automatically.
 
 ### Return Format (scan)
 
@@ -21,6 +25,7 @@ All LiDAR operations go through this single portmanteau tool.
   "success": true,
   "message": "Scan complete: 812 points (723 valid) in 352 ms",
   "data": {
+    "port": "COM9",
     "point_count": 812,
     "valid_count": 723,
     "duration_ms": 352.1,
@@ -32,6 +37,10 @@ All LiDAR operations go through this single portmanteau tool.
   }
 }
 ```
+
+`status` returns the resolved `port` plus `device` (model, model_name,
+firmware, hardware, serial) and `health` (status, error_code). Model codes
+follow the YDLIDAR SDK table (e.g. 6 = X4, 5 = G4, 151 = TminiPlus).
 
 ### Examples
 

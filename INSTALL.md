@@ -11,9 +11,13 @@
 
 ## Option A — Plug and Play (Recommended)
 
-1. Plug the YDLIDAR into a USB port
-2. Find the port: `lidar_scan(operation="ports")`
-3. Set `LIDAR_PORT` in the Claude Desktop config (see Option C)
+1. Plug the YDLIDAR into a USB port.
+   On Windows the adapter is a Silicon Labs CP2102: if no COM port appears, install
+   the CP210x driver (Windows Update or Microsoft Update Catalog;
+   `pnputil /add-driver silabser.inf /install`).
+2. Find the port: `lidar_scan(operation="ports")` (optional - the server
+   auto-discovers the adapter when `LIDAR_PORT` is unset or stale)
+3. Set `LIDAR_PORT` in the Claude Desktop config if you want to pin it (see Option C)
 4. Done
 
 ## Option B — mcpb CLI
@@ -72,4 +76,6 @@ Open Claude and say:
 > "Scan with the LiDAR."
 
 You should see a point cloud with angles and distances. If you get "no port",
-check `LIDAR_PORT` is set correctly.
+run `lidar_scan(operation="ports")` and check `lidar_scan(operation="status")`:
+the port is auto-discovered, so a missing or stale `LIDAR_PORT` is not the cause
+unless no YDLIDAR answers (see Troubleshooting for the CP210x driver).

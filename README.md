@@ -12,18 +12,25 @@ Plug in a YDLIDAR X4/G4/S2 → talk to it from Claude:
 
 ## How It Works
 
-YDLIDAR sensors (X2, X4, G1, G4, S2, S4, S2B, S4B) are 2D time-of-flight
-LiDARs that communicate over USB serial using a standard packet protocol.
-They do 360-degree sweeps at 5–12 Hz, returning distance readings at each
-angle step. This server wraps that protocol for AI agents.
+YDLIDAR sensors (X2, X4, G1, G4, T-mini Plus, S2, S4, S2B, S4B) are 2D
+LiDARs that communicate over USB serial using the YDLIDAR SDK protocol
+(A5 5A command/answer headers, AA 55 scan packets). They do 360-degree sweeps
+at 5-12 Hz, returning distance readings at each angle step. This server wraps
+that protocol for AI agents.
+
+Tested on hardware: YDLIDAR T-mini Plus (model 151, 230400 baud, intensity
+nodes).
 
 ## Features
 
 - Single 360-degree scan with angle/distance/quality per point
 - Device info and health (temperature, error codes)
-- Serial port auto-detection for YDLIDAR devices
+- Serial port auto-discovery: `LIDAR_PORT` is optional; the driver probes
+  CP210x/CH340 adapter ports and finds the sensor even after replugging into
+  another USB socket (COM number change)
+- `.env` in the repo root is loaded automatically (real env vars win)
 - Rich Prefab card with point cloud summary (min/max distance, valid count)
-- All over a $30–$80 USB sensor — no ROS, no Python SDK, no compilation
+- All over a $30-$80 USB sensor - no ROS, no Python SDK, no compilation
 
 ## Quick Install
 
@@ -40,8 +47,17 @@ angle step. This server wraps that protocol for AI agents.
 }
 ```
 
-Plug in the LiDAR, find its port with `lidar_scan(operation="ports")`,
-add to `claude_desktop_config.json`, restart. See [INSTALL.md](INSTALL.md).
+`LIDAR_PORT` is optional: leave it unset (or set it in the repo-root `.env`)
+and the server auto-discovers the sensor. Plug in the LiDAR, run
+`lidar_scan(operation="status")` to confirm the port, add to
+`claude_desktop_config.json`, restart. See [INSTALL.md](INSTALL.md).
+
+Releases: [github.com/sandraschi/lidar-mcp/releases](https://github.com/sandraschi/lidar-mcp/releases).
+
+> Windows note: the CP2102 USB-to-UART adapter needs the Silicon Labs CP210x
+> driver. If Device Manager shows "CP2102 USB to UART Bridge Controller" with
+> a warning icon and no COM port appears, install that driver (Windows Update
+> or Microsoft Update Catalog) - see [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Web Console (v0.4+)
 
@@ -87,7 +103,7 @@ avoidance. `ros-mcp` bridges it into a full ROS 2 ecosystem.
 ## Requirements
 
 - Python 3.12+ with `uv`
-- YDLIDAR X2, X4, G1, G4, S2, S4, S2B, or S4B LiDAR ($30–80 on AliExpress/Amazon)
+- YDLIDAR X2, X4, G1, G4, T-mini Plus, S2, S4, S2B, or S4B LiDAR ($30-80 on AliExpress/Amazon)
 - USB port (USB 2.0 minimum, USB 3.0 recommended for G4/S2 high-rate modes)
 
 ## License

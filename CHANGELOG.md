@@ -3,6 +3,38 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-16
+
+### Fixed
+- Driver now speaks the real YDLIDAR SDK protocol (verified live on a
+  YDLIDAR T-mini Plus, model 151, 230400 baud):
+  - command codes corrected: device info 0x90, health 0x92 (scan 0x60, stop 0x65)
+  - 7-byte A5 5A answer header parsed as size:30 + subtype:2 (uint32 LE) + type
+  - scan data parsed as AA 55 packets (10-byte header "aa 55 ct count fsa lsa cs"
+    plus 2/3/4-byte nodes chosen by XOR checksum: plain distance, intensity +
+    distance, or 16-bit intensity + distance), replacing the old 5-byte point
+    stream that never matched the hardware
+  - angles interpolated from first/last angle, ring-start packet ends the lap,
+    low 2 distance bits masked, motor spin-up (~0.6 s) covered by the scan deadline
+- Model names follow the YDLIDAR SDK enum (6 = X4, 5 = G4, 151 = TminiPlus, ...)
+
+### Added
+- Port auto-discovery: `LIDAR_PORT` is now an optional hint. If unset, or the
+  configured port no longer exists after replugging the adapter, the driver
+  probes CP210x/CH340 USB-serial ports (Bluetooth COM ports excluded) and uses
+  the first port that answers as a YDLIDAR.
+- Repo-root `.env` is loaded on package import from any working directory
+  (real environment variables take precedence).
+- `scan` returns the resolved `port`; `lidar://status` and `/api/status`
+  report configured=true when a LiDAR USB adapter is present.
+- `docs/CONFIGURATION.md`, `TROUBLESHOOTING.md`, `ONBOARDING.md`, `INSTALL.md`
+  and `README.md` document autodiscovery and the Windows CP210x driver step.
+
+### Tests
+- 77 tests pass (was 69), coverage 72%; protocol fixtures rewritten for the
+  real header/scan-packet layout, plus checksum, plain-node autodetect and
+  autodiscovery tests.
+
 ## [0.4.0] - 2026-09-24
 
 ### Added (webapp)
