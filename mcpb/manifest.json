@@ -1,0 +1,46 @@
+{
+  "manifest_version": "0.2",
+  "name": "lidar-mcp",
+  "version": "0.5.0",
+  "description": "YDLIDAR USB LiDAR control for MCP: 360-degree scans, device health, port autodiscovery",
+  "author": { "name": "Sandra Schipal", "email": "sandraschipal@gmail.com" },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sandraschi/lidar-mcp"
+  },
+  "icon": "assets/icon.png",
+  "server": {
+    "type": "python",
+    "entry_point": "src/lidar_mcp/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--with", "fastmcp>=3.4.4,<4",
+        "--with", "pyserial>=3.5,<4",
+        "--with", "prefab-ui>=0.14.0",
+        "python", "-m", "lidar_mcp"
+      ],
+      "env": {
+        "PYTHONPATH": "${__dirname}/src",
+        "PYTHONUNBUFFERED": "1"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "lidar_scan",
+      "description": "Portmanteau LiDAR control: ports, status, scan, save, scans, map (SVG/grid), diff, stream_start/stop"
+    },
+    {
+      "name": "show_lidar_health_card",
+      "description": "Prefab card with live scan summary: point counts, min/max distance"
+    },
+    {
+      "name": "lidar_shutdown",
+      "description": "Gracefully shut down the lidar-mcp server process (destructive)"
+    }
+  ],
+  "compatibility": { "platforms": ["win32", "darwin", "linux"] }
+}
