@@ -26,10 +26,12 @@ from typing import Any
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from lidar_mcp import companions, llm_providers
+from lidar_mcp import streaming as streaming_mod
+from lidar_mcp import zones as zones_mod
 from lidar_mcp.tools import lidar_tools
 
 logger = logging.getLogger(__name__)
@@ -529,6 +531,184 @@ async def api_companion(companion_id: str) -> dict[str, Any]:
 async def api_request_log() -> dict[str, Any]:
     """Request counter for the CUA backend-receipt proof (never a placeholder)."""
     return {"count": _REQUEST_COUNT[0], "requests": list(_REQUEST_LOG)}
+
+
+# --- live stream (SSE) + session recording ----------------------------------
+
+
+@app.get("/api/stream")
+async def api_stream(request: Request) -> Any:
+    """Server-Sent Events: one event per 360-degree rotation (live Scope)."""
+    streamer = streaming_mod.STREAMER
+    port = lidar_tools.resolve_port()
+    if not port:
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "No LiDAR port set. Use operation='ports' to find it or set LIDAR_PORT.",
+                "data": {},
+            },
+            status_code=503,
+        )
+    err = streamer.ensure_started(port)
+    if err:
+        return JSONResponse({"success": False, "message": err, "data": {}}, status_code=503)
+
+    async def _events():
+        streamer.subscribe()
+        last_seq = -1
+        error_sent = False
+        idle = 0
+        try:
+            yield ": connected\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                frame = streamer.latest_frame_after(last_seq)
+                if frame is not None:
+                    last_seq = frame["seq"]
+                    idle = 0
+                    yield f"data: {json.dumps(frame)}\n\n"
+                else:
+                    idle += 1
+                    if streamer.error and not error_sent and not streamer.is_running():
+                        error_sent = True
+                        yield f"event: error\ndata: {json.dumps({'message': streamer.error})}\n\n"
+                        break
+                    if idle % 10 == 0:
+                        yield ": ping\n\n"
+                    await asyncio.sleep(0.1)
+        finally:
+            streamer.unsubscribe()
+
+    return StreamingResponse(
+        _events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+class RecordBody(BaseModel):
+    duration_s: float = 0.0
+    note: str = ""
+    port: str = ""
+
+
+@app.post("/api/sessions/record")
+async def api_session_record(body: RecordBody) -> dict[str, Any]:
+    port = body.port or lidar_tools.resolve_port()
+    if not port:
+        return {
+            "success": False,
+            "message": "No LiDAR port set. Use operation='ports' to find it or set LIDAR_PORT.",
+            "data": {},
+        }
+    return streaming_mod.STREAMER.start_recording(port, duration_s=body.duration_s, note=body.note)
+
+
+@app.post("/api/sessions/stop")
+async def api_session_stop() -> dict[str, Any]:
+    return streaming_mod.STREAMER.stop_recording()
+
+
+@app.get("/api/sessions")
+async def api_sessions() -> dict[str, Any]:
+    items = streaming_mod.list_sessions()
+    return {
+        "success": True,
+        "message": f"{len(items)} recorded sessions",
+        "data": {"sessions": items},
+    }
+
+
+@app.get("/api/sessions/{session_id}")
+async def api_session_doc(session_id: str) -> dict[str, Any]:
+    try:
+        doc = streaming_mod.load_session(session_id)
+        return {"success": True, "message": f"Loaded {session_id}", "data": doc}
+    except Exception:
+        return {"success": False, "message": f"unknown session id: {session_id}", "data": {}}
+
+
+@app.get("/api/sessions/{session_id}/export")
+async def api_session_export(session_id: str, format: str = "json") -> Any:
+    try:
+        body, media = streaming_mod.export_session(session_id, format)
+    except Exception as exc:
+        return JSONResponse({"success": False, "message": str(exc), "data": {}}, status_code=404)
+    filename = f"{session_id}.{format.lower()}"
+    return Response(
+        content=body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# --- zones + watch ----------------------------------------------------------
+
+
+class ZoneBody(BaseModel):
+    name: str = ""
+    angle_min: float = 0.0
+    angle_max: float = 360.0
+    dist_min_mm: float = 0.0
+    dist_max_mm: float = 0.0
+
+
+@app.get("/api/zones")
+async def api_zones() -> dict[str, Any]:
+    zlist = zones_mod.load_zones()
+    return {"success": True, "message": f"{len(zlist)} zones", "data": {"zones": zlist}}
+
+
+@app.post("/api/zones")
+async def api_zone_save(body: ZoneBody) -> dict[str, Any]:
+    try:
+        zone = zones_mod.validate_zone(
+            body.name, body.angle_min, body.angle_max, body.dist_min_mm, body.dist_max_mm
+        )
+        zones_mod.upsert_zone(zone)
+        return {
+            "success": True,
+            "message": f"Zone '{zone['name']}' saved",
+            "data": {"zone": zone, "zones": zones_mod.load_zones()},
+        }
+    except Exception as exc:
+        return {"success": False, "message": str(exc), "data": {}}
+
+
+@app.delete("/api/zones/{name}")
+async def api_zone_delete(name: str) -> dict[str, Any]:
+    if not zones_mod.delete_zone(name):
+        return {
+            "success": False,
+            "message": f"Unknown zone: {name}",
+            "data": {"zones": zones_mod.load_zones()},
+        }
+    return {
+        "success": True,
+        "message": f"Zone '{name}' deleted",
+        "data": {"zones": zones_mod.load_zones()},
+    }
+
+
+class ZoneCheckBody(BaseModel):
+    zone: str = ""
+
+
+@app.post("/api/zones/check")
+async def api_zones_check(body: ZoneCheckBody | None = None) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {"operation": "zone_check"}
+    if body and body.zone:
+        kwargs["zone"] = body.zone
+    try:
+        return await lidar_tools.lidar_scan(**kwargs)
+    except Exception as exc:
+        logger.exception("POST /api/zones/check failed")
+        return {"success": False, "message": f"zone_check failed: {exc}", "data": {}}
 
 
 # --- shutdown (fleet launcher contract) -------------------------------------
