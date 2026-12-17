@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cpu,
+  Crosshair,
   FlaskConical,
   Inbox,
   LayoutDashboard,
@@ -19,7 +20,7 @@ import {
   Terminal,
   Wrench,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { apiUrl, waitForBackend } from "../lib/api";
 import ErrorBoundary from "./ErrorBoundary";
@@ -71,6 +72,12 @@ const NAV: {
         label: "Diff Lab",
         icon: <FlaskConical size={18} />,
         testid: "nav-diff",
+      },
+      {
+        to: "/zones",
+        label: "Zones",
+        icon: <Crosshair size={18} />,
+        testid: "nav-zones",
       },
       {
         to: "/ptz3d",
@@ -159,6 +166,8 @@ const NAV: {
 
 export function BackendDot({ testid = "backend-dot" }: { testid?: string }) {
   const [ok, setOk] = useState<boolean | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const startedAt = useRef(Date.now());
   useEffect(() => {
     waitForBackend((state) => setOk(state));
     const t = setInterval(() => {
@@ -166,10 +175,23 @@ export function BackendDot({ testid = "backend-dot" }: { testid?: string }) {
         .then((r) => setOk(r.ok))
         .catch(() => setOk(false));
     }, 15000);
-    return () => clearInterval(t);
+    // The frozen backend self-extracts on first launch (~6 s, longer with a
+    // cold AV scan): stay amber "Starting backend..." while it boots instead
+    // of flashing red "unreachable" at the user during startup.
+    const tick = setInterval(
+      () => setElapsed(Math.round((Date.now() - startedAt.current) / 1000)),
+      1000,
+    );
+    return () => {
+      clearInterval(t);
+      clearInterval(tick);
+    };
   }, []);
-  const color = ok === null ? "bg-zinc-500 animate-pulse" : ok ? "bg-emerald-400" : "bg-red-400";
-  const label = ok === null ? "Probing…" : ok ? "Backend connected" : "Backend unreachable";
+  const starting = ok !== true && elapsed < 45;
+  const color =
+    ok === true ? "bg-emerald-400" : starting ? "bg-amber-400 animate-pulse" : "bg-red-400";
+  const label =
+    ok === true ? "Backend connected" : starting ? "Starting backend..." : "Backend unreachable";
   return (
     <span
       data-testid={testid}
@@ -213,7 +235,7 @@ export default function AppLayout() {
             <Link to="/" className="flex items-center gap-2 font-semibold">
               <ScanLine size={20} className="text-cyan-300" />
               <span>lidar-mcp</span>
-              <span className="text-sm text-zinc-400">v0.4</span>
+              <span className="text-sm text-zinc-400">v0.6</span>
             </Link>
           )}
           <button

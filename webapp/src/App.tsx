@@ -17,6 +17,7 @@ import Scope from "./pages/Scope";
 import Settings from "./pages/Settings";
 import Skills from "./pages/Skills";
 import Tools from "./pages/Tools";
+import Zones from "./pages/Zones";
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="scope" element={<Scope />} />
           <Route path="mapper" element={<Mapper />} />
           <Route path="diff" element={<DiffLab />} />
+          <Route path="zones" element={<Zones />} />
           <Route path="ptz3d" element={<Ptz3D />} />
           <Route path="library" element={<Library />} />
           <Route path="raspbots" element={<Raspbots />} />

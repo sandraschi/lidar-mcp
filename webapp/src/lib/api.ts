@@ -33,6 +33,47 @@ export interface ApiResult<T> {
   data: T;
 }
 
+export interface StreamFrame {
+  seq: number;
+  ts: number;
+  rpm: number;
+  point_count: number;
+  valid_count: number;
+  points: ScanPoint[];
+}
+
+export interface SessionMeta {
+  session_id: string;
+  saved_at?: string;
+  note: string;
+  port: string;
+  duration_ms: number;
+  frames: number;
+  points: number;
+  valid_points: number;
+  avg_rpm: number;
+}
+
+export interface SessionDoc extends SessionMeta {
+  frames_data: StreamFrame[];
+}
+
+export interface ZoneDef {
+  name: string;
+  angle_min: number;
+  angle_max: number;
+  dist_min_mm: number;
+  dist_max_mm: number;
+}
+
+export interface ZoneState {
+  name: string;
+  state: "present" | "clear";
+  distance_mm: number | null;
+  angle_deg: number | null;
+  points: number;
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   const resp = await fetch(apiUrl(path), {
     headers: { "content-type": "application/json" },
@@ -176,6 +217,30 @@ export const api = {
     fetch(apiUrl(`/api/settings/llm/key?provider=${encodeURIComponent(provider)}`), {
       method: "DELETE",
     }).then((r) => r.json()),
+  streamUrl: () => apiUrl("/api/stream"),
+  sessions: () => req<{ sessions: SessionMeta[] }>("/api/sessions"),
+  session: (id: string) => req<SessionDoc>(`/api/sessions/${encodeURIComponent(id)}`),
+  recordStart: (duration_s = 0, note = "") =>
+    req<{ session_id: string }>("/api/sessions/record", {
+      method: "POST",
+      body: JSON.stringify({ duration_s, note }),
+    }),
+  recordStop: () => req<SessionMeta>("/api/sessions/stop", { method: "POST", body: "{}" }),
+  sessionExportUrl: (id: string, fmt: string) =>
+    apiUrl(`/api/sessions/${encodeURIComponent(id)}/export?format=${fmt}`),
+  zones: () => req<{ zones: ZoneDef[] }>("/api/zones"),
+  saveZone: (zone: ZoneDef) =>
+    req<{ zone: ZoneDef; zones: ZoneDef[] }>("/api/zones", {
+      method: "POST",
+      body: JSON.stringify(zone),
+    }),
+  deleteZone: (name: string) =>
+    req<{ zones: ZoneDef[] }>(`/api/zones/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  checkZones: (zone = "") =>
+    req<{ port: string; zones: ZoneState[]; point_count: number }>("/api/zones/check", {
+      method: "POST",
+      body: JSON.stringify({ zone }),
+    }),
 };
 
 export interface LlmProvider {
