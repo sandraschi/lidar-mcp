@@ -284,3 +284,162 @@ async def test_diff_requires_both_ids():
     result = await lidar_tools.lidar_scan(operation="diff", scan_a="scan-x")
     assert result["success"] is False
     assert "scan_a and scan_b" in result["message"]
+
+
+# -- zones / watch / sessions -------------------------------------------------
+
+
+@pytest.fixture()
+def _zdata(tmp_path, monkeypatch):
+    d = tmp_path / "data"
+    monkeypatch.setenv("LIDAR_DATA_DIR", str(d))
+    return d
+
+
+async def test_zone_set_list_delete_ops(_zdata):
+    r = await lidar_tools.lidar_scan(
+        operation="zone_set", zone="door", angle_min=150, angle_max=210, dist_max_mm=2500
+    )
+    assert r["success"] is True
+    assert r["data"]["zone"]["name"] == "door"
+    listed = await lidar_tools.lidar_scan(operation="zones")
+    assert [z["name"] for z in listed["data"]["zones"]] == ["door"]
+
+    bad = await lidar_tools.lidar_scan(
+        operation="zone_set", zone="door", angle_min=10, angle_max=10
+    )
+    assert bad["success"] is False
+
+    d = await lidar_tools.lidar_scan(operation="zone_delete", zone="door")
+    assert d["success"] is True
+    assert d["data"]["zones"] == []
+    missing = await lidar_tools.lidar_scan(operation="zone_delete", zone="door")
+    assert missing["success"] is False
+
+
+async def test_zone_check_evaluates_scan(monkeypatch, _zdata):
+    await lidar_tools.lidar_scan(operation="zone_set", zone="door", angle_min=150, angle_max=210)
+    monkeypatch.setenv("LIDAR_PORT", "COM3")
+    monkeypatch.setattr(lidar_tools, "connect", lambda port, baud=None: _FakeSer())
+    monkeypatch.setattr(lidar_tools, "stream_stop", lambda ser: None)
+    monkeypatch.setattr(
+        lidar_tools,
+        "scan_once",
+        lambda ser, timeout_s=2.0: ScanResult(
+            points=[
+                ScanPoint(
+                    quality=80, angle_deg=180.0, distance_mm=1200.0, is_sync=True, is_valid=True
+                )
+            ],
+            point_count=1,
+            duration_ms=5.0,
+        ),
+    )
+    r = await lidar_tools.lidar_scan(operation="zone_check")
+    assert r["success"] is True
+    assert r["data"]["zones"][0]["state"] == "present"
+    assert r["data"]["zones"][0]["distance_mm"] == 1200.0
+    assert "door: present" in r["message"]
+
+
+async def test_zone_check_without_zones_explains(_zdata):
+    r = await lidar_tools.lidar_scan(operation="zone_check")
+    assert r["success"] is False
+    assert "zone_set" in r["message"]
+
+
+class _FakeReader:
+    def __init__(self, frames):
+        self._frames = list(frames)
+
+    def read_packet(self):
+        if not self._frames:
+            raise ConnectionError("end")
+        return self._frames.pop(0)
+
+
+def _watch_pts(dist: float) -> list[ScanPoint]:
+    return [ScanPoint(quality=80, angle_deg=180.0, distance_mm=dist, is_sync=True, is_valid=True)]
+
+
+async def test_watch_requires_zone_definition(_zdata):
+    r = await lidar_tools.lidar_scan(operation="watch", timeout_s=1.0)
+    assert r["success"] is False
+    assert "zone_set" in r["message"]
+
+
+async def test_watch_detects_zone_change_and_saves_scans(monkeypatch, _zdata):
+    await lidar_tools.lidar_scan(operation="zone_set", zone="door", angle_min=150, angle_max=210)
+    monkeypatch.setenv("LIDAR_PORT", "COM3")
+    monkeypatch.setattr(lidar_tools, "connect", lambda port, baud=None: _FakeSer())
+    monkeypatch.setattr(lidar_tools, "stream_start", lambda ser: None)
+    monkeypatch.setattr(lidar_tools, "stream_stop", lambda ser: None)
+    frames = [
+        (1, _watch_pts(2000.0)),
+        (1, _watch_pts(2000.0)),
+        (1, _watch_pts(1000.0)),
+        (1, _watch_pts(1000.0)),
+        (1, _watch_pts(1000.0)),
+    ]
+    monkeypatch.setattr(lidar_tools, "_ScanPacketReader", lambda ser: _FakeReader(frames))
+    r = await lidar_tools.lidar_scan(
+        operation="watch", zone="door", timeout_s=5.0, tolerance_mm=150.0
+    )
+    assert r["success"] is True
+    assert r["data"]["changed"] is True
+    ev = r["data"]["event"]
+    assert ev["zone"] == "door"
+    assert ev["reason"].startswith("distance delta")
+    before_id = ev["scans"]["before"]
+    after_id = ev["scans"]["after"]
+    assert (_zdata / f"{before_id}.json").exists()
+    assert (_zdata / f"{after_id}.json").exists()
+
+
+async def test_watch_times_out_without_change(monkeypatch, _zdata):
+    await lidar_tools.lidar_scan(operation="zone_set", zone="door", angle_min=150, angle_max=210)
+    monkeypatch.setenv("LIDAR_PORT", "COM3")
+    monkeypatch.setattr(lidar_tools, "connect", lambda port, baud=None: _FakeSer())
+    monkeypatch.setattr(lidar_tools, "stream_start", lambda ser: None)
+    monkeypatch.setattr(lidar_tools, "stream_stop", lambda ser: None)
+    frames = [(1, _watch_pts(2000.0)), (1, _watch_pts(2000.0)), (1, _watch_pts(2000.0))]
+    monkeypatch.setattr(lidar_tools, "_ScanPacketReader", lambda ser: _FakeReader(frames))
+    r = await lidar_tools.lidar_scan(operation="watch", zone="door", timeout_s=1.0)
+    assert r["success"] is True
+    assert r["data"]["changed"] is False
+    assert r["data"]["frames_seen"] >= 2
+
+
+async def test_record_and_session_ops(monkeypatch, _zdata):
+    monkeypatch.setenv("LIDAR_PORT", "COM3")
+    calls = []
+
+    def fake_record(port, duration_s, note=""):
+        calls.append((port, duration_s, note))
+        return {"success": True, "message": "Recorded", "data": {"session_id": "sess-1"}}
+
+    monkeypatch.setattr(lidar_tools.streaming_mod.STREAMER, "record_blocking", fake_record)
+    r = await lidar_tools.lidar_scan(operation="record", timeout_s=2.0, note="clip")
+    assert r["success"] is True
+    assert calls == [("COM3", 2.0, "clip")]
+
+    d = lidar_tools.streaming_mod.sessions_dir()
+    (d / "sess-1.jsonl").write_text(
+        lidar_tools.streaming_mod._frame_line(1, 1.0, 240.0, _watch_pts(1500.0)) + "\n",
+        encoding="utf-8",
+    )
+    (d / "sess-1.meta.json").write_text(
+        '{"session_id":"sess-1","frames":1,"note":"clip"}', encoding="utf-8"
+    )
+    listed = await lidar_tools.lidar_scan(operation="sessions")
+    assert listed["success"] is True
+    assert listed["data"]["sessions"][0]["session_id"] == "sess-1"
+
+    one = await lidar_tools.lidar_scan(operation="session", session_id="sess-1", frame=0)
+    assert one["success"] is True
+    assert one["data"]["frame_count"] == 1
+    assert one["data"]["frame"]["seq"] == 1
+    out_of_range = await lidar_tools.lidar_scan(operation="session", session_id="sess-1", frame=9)
+    assert out_of_range["success"] is False
+    no_id = await lidar_tools.lidar_scan(operation="session")
+    assert no_id["success"] is False

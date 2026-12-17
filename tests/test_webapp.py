@@ -1,5 +1,7 @@
 """Web backend tests — REST shape only, no LiDAR hardware required."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,6 +12,7 @@ from lidar_mcp.tools import lidar_tools
 @pytest.fixture(autouse=True)
 def _no_hardware_probe(monkeypatch):
     monkeypatch.setattr(lidar_tools, "discover_port", lambda *a, **k: None)
+    monkeypatch.delenv("LIDAR_PORT", raising=False)
 
 
 def _client() -> TestClient:
@@ -187,3 +190,102 @@ def test_capabilities_standard_shape():
     assert "room_scan_workflow" in body["inventory"]["prompt_names"]
     assert "lidar://status" in body["inventory"]["resource_uris"]
     assert body["runtime"]["transport"] == "dual"
+
+
+# -- live stream / sessions / zones REST --------------------------------------
+
+
+def test_sessions_and_stream_without_port(tmp_path, monkeypatch):
+    monkeypatch.setenv("LIDAR_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("LIDAR_PORT", raising=False)
+    with _client() as client:
+        resp = client.get("/api/stream")
+        assert resp.status_code == 503
+        assert resp.json()["success"] is False
+
+        listed = client.get("/api/sessions")
+        assert listed.json()["success"] is True
+        assert listed.json()["data"]["sessions"] == []
+
+        rec = client.post("/api/sessions/record", json={"duration_s": 1.0})
+        assert rec.json()["success"] is False
+        stop = client.post("/api/sessions/stop")
+        assert stop.json()["success"] is False
+
+        unknown = client.get("/api/sessions/sess-nope")
+        assert unknown.json()["success"] is False
+        exp = client.get("/api/sessions/sess-nope/export", params={"format": "json"})
+        assert exp.status_code == 404
+
+
+def test_sessions_list_and_export_roundtrip(tmp_path, monkeypatch):
+    from lidar_mcp import streaming
+
+    monkeypatch.setenv("LIDAR_DATA_DIR", str(tmp_path))
+    d = streaming.sessions_dir()
+    (d / "sess-abc.jsonl").write_text(
+        streaming._frame_line(
+            1,
+            1.0,
+            240.0,
+            [
+                streaming.drv.ScanPoint(
+                    quality=80, angle_deg=90.0, distance_mm=1500.0, is_sync=True, is_valid=True
+                )
+            ],
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (d / "sess-abc.meta.json").write_text(
+        json.dumps({"session_id": "sess-abc", "frames": 1, "note": "n", "port": "COM9"}),
+        encoding="utf-8",
+    )
+    with _client() as client:
+        listed = client.get("/api/sessions")
+        assert [s["session_id"] for s in listed.json()["data"]["sessions"]] == ["sess-abc"]
+
+        doc = client.get("/api/sessions/sess-abc")
+        body = doc.json()
+        assert body["success"] is True
+        assert body["data"]["frames_data"][0]["points"][0]["distance_mm"] == 1500.0
+
+        csv_resp = client.get("/api/sessions/sess-abc/export", params={"format": "csv"})
+        assert csv_resp.status_code == 200
+        assert "attachment" in csv_resp.headers["content-disposition"]
+        assert "angle_deg" in csv_resp.text
+
+        pcd_resp = client.get("/api/sessions/sess-abc/export", params={"format": "pcd"})
+        assert pcd_resp.status_code == 200
+        assert "POINTS 1" in pcd_resp.text
+
+
+def test_zones_crud_endpoints(tmp_path, monkeypatch):
+    monkeypatch.setenv("LIDAR_DATA_DIR", str(tmp_path))
+    with _client() as client:
+        empty = client.get("/api/zones")
+        assert empty.json()["data"]["zones"] == []
+
+        bad = client.post("/api/zones", json={"name": "d", "angle_min": 10, "angle_max": 10})
+        assert bad.json()["success"] is False
+
+        saved = client.post(
+            "/api/zones",
+            json={"name": "doorway", "angle_min": 150, "angle_max": 210, "dist_max_mm": 2500},
+        )
+        body = saved.json()
+        assert body["success"] is True
+        assert body["data"]["zone"]["name"] == "doorway"
+
+        listed = client.get("/api/zones")
+        assert [z["name"] for z in listed.json()["data"]["zones"]] == ["doorway"]
+
+        check = client.post("/api/zones/check", json={})
+        assert check.status_code == 200
+        assert check.json()["success"] is False  # no port in tests
+
+        deleted = client.delete("/api/zones/doorway")
+        assert deleted.json()["success"] is True
+        assert deleted.json()["data"]["zones"] == []
+        missing = client.delete("/api/zones/doorway")
+        assert missing.json()["success"] is False
