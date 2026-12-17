@@ -3,8 +3,8 @@
   "smoke_version": 18,
   "product": "lidar-mcp",
   "installer": "lidar-mcp_0.6.0_x64-setup.exe",
-  "installer_sha256": "12905dfec56e26084a468c1e4fe29ebe11ecb8e56f0f8884dc3ece1527bd19cb",
-  "installer_size": 45482730,
+  "installer_sha256": "ea323614cf0e8cd7d21a1745c4826b07e94d8b04b131dccb8a974f9077c80af0",
+  "installer_size": 45486137,
   "pywinauto": true,
   "backend_receipt_proof": true,
   "phases": [
@@ -60,5 +60,5 @@
   "passed": 12,
   "failed": 0,
   "all_passed": true,
-  "finished_at": "2026-12-17T01:02:01.203049+00:00"
+  "finished_at": "2026-12-17T01:26:56.193602+00:00"
 }
