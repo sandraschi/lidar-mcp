@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
   "name": "lidar-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "YDLIDAR USB LiDAR control for MCP: 360-degree scans, device health, port autodiscovery",
   "author": { "name": "Sandra Schipal", "email": "sandraschipal@gmail.com" },
   "license": "MIT",

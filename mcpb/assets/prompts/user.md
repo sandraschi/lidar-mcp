@@ -522,6 +522,46 @@ that the extension is Claude Desktop only. For other clients, the repository
 configuration is the reliable path, and the same LIDAR_PORT autodiscovery rules
 apply.
 
+## 14b. Live view, recording and zone tutorials
+
+Live view: the Scope page's Start live stream opens a Server-Sent Events
+connection to /api/stream. The backend keeps the sensor scanning and sends one
+JSON frame per 360-degree rotation with sequence number, timestamp, rpm, point
+count, valid count, and points. The page shows the polar plot, closest and
+farthest returns, rpm and frame number. Press Stop to close the stream; the
+backend stops the motor a few seconds after the last subscriber leaves.
+
+Recording: press Record in Scope (POST /api/sessions/record). Each rotation is
+appended to data/sessions/<session-id>.jsonl; Stop recording writes the
+matching .meta.json with frame and point totals and average rpm. Pick a session
+in the Recorded sessions list to replay it: Play/Pause, a frame slider, and
+export links for CSV, JSON and PCD. Agents can do the same with
+lidar_scan(operation="record", timeout_s=5.0, note="door test"), then
+sessions and session (frame=0 for the first frame's points).
+
+Zones: open the Zones page and define a wedge, for example name doorway,
+angle_min 150, angle_max 210, dist_max_mm 2500. Save adds it to data/zones.json.
+Check now runs one scan and shows each zone as present (with nearest distance
+and angle) or clear. Angles wrap: 350 to 20 covers the seam at 0 degrees; 0 to
+360 means the full circle; dist_max_mm 0 leaves the upper range unbounded.
+
+Watching: the agent can run lidar_scan(operation="watch", zone="doorway",
+timeout_s=30.0). The first rotation becomes the baseline; a change is a
+present/clear flip or a nearest-distance shift larger than tolerance_mm
+(default 150) confirmed on two consecutive rotations. When it triggers, the
+result carries the event, saves before and after scans (ids under event.scans)
+for the Diff Lab, and POSTs the event to LIDAR_WEBHOOK_URL if that env var is
+set. With no change, the call returns changed false after timeout_s. Warn the
+user that watch holds the serial port while it runs: a concurrent live stream
+is paused automatically for scans, but a browser stream and an agent watch
+compete for the sensor, so close the live view during long watches.
+
+Dialogue: "Tell me if someone walks through the doorway for the next 30
+seconds." The assistant defines the zone if it is missing, then calls watch
+with timeout_s=30 and narrates the change or the timeout. "Record 10 seconds
+of the room and let me download it as CSV." The assistant records, lists the
+session id, and points at /api/sessions/<id>/export?format=csv.
+
 ## 15. Short glossary
 
 - Package: the USB-serial bridge chip and the serial port it creates.

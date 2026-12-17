@@ -262,6 +262,33 @@ Microsoft Update Catalog, then `pnputil /add-driver silabser.inf /install`).
 - Keep prose ASCII-clean: use plain hyphens, no em dashes or smart quotes, and
   no emojis in summaries, titles, or notes written to the sensor data.
 
+## 8b. Live streaming, sessions, and zones
+
+- `record` (operation="record", timeout_s=N, note="..."): continuous capture
+  through the streamer for N seconds, stored as data/sessions/<id>.jsonl plus a
+  .meta.json (frames, points, valid_points, avg_rpm, duration_ms). Use it for
+  motion or for a richer view than a single scan.
+- `sessions` lists recorded sessions; `session` takes session_id and optional
+  frame=N to return that frame's points (frame < 0 returns only metadata and
+  per-frame summaries).
+- `zone_set` defines an alert wedge: zone name plus angle_min, angle_max,
+  dist_min_mm, dist_max_mm. Angles wrap (350 to 20 crosses 0); 0 to 360 means
+  the full circle; dist_max_mm 0 means unbounded. `zones` lists them,
+  `zone_delete` removes one, `zone_check` runs one scan and reports per-zone
+  state (present/clear, nearest distance and angle).
+- `watch` monitors until a zone changes relative to the baseline (first
+  rotation): a clear/present flip or a nearest-distance shift larger than
+  tolerance_mm, confirmed on 2 consecutive rotations. timeout_s is the window
+  (clamped 1-120 s). On change it returns the event, saves "before" and "after"
+  scans (ids in event.scans), and POSTs to LIDAR_WEBHOOK_URL when set. Use it
+  for "tell me when someone walks through the doorway" style requests.
+- Web console: `GET /api/stream` is Server-Sent Events with one frame per
+  rotation; `/api/sessions/*` records, lists, loads and exports (csv, json,
+  pcd); `/api/zones` CRUD and `/api/zones/check`. The Scope page uses the SSE
+  stream and session replay; the Zones page edits wedges and runs checks.
+- While the live stream holds the serial port, a capture operation pauses it
+  automatically and SSE clients reconnect after the capture finishes.
+
 ## 9. Environment variables
 
 - `LIDAR_PORT`: optional serial port hint. Unset or stale values fall back to
