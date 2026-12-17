@@ -11,8 +11,26 @@ All LiDAR operations go through this single portmanteau tool.
 | `ports` | - | List all serial ports, auto-detect LiDAR candidates |
 | `status` | `port` | Device info, firmware version, health, error codes (port auto-discovered when omitted) |
 | `scan` | `port`, `timeout_s` | Single 360-degree scan, returns full point cloud |
-| `stream_start` | `port` | Begin continuous scan streaming (SSE mode only) |
+| `save` | `port`, `timeout_s`, `note` | Live scan persisted to data/scans/ (returns scan_id) |
+| `scans` | - | List persisted scans |
+| `map` | `source`, `format`, `grid_size`, `range_max_mm` | Polar SVG and/or occupancy grid (live or saved) |
+| `diff` | `scan_a`, `scan_b`, `sector_deg`, `tolerance_mm` | Per-sector change between two saved scans |
+| `record` | `port`, `timeout_s`, `note` | Record continuous rotations for `timeout_s` seconds into a session (data/sessions/) |
+| `sessions` | - | List recorded sessions (id, saved_at, frames, points, valid_points, avg_rpm, note) |
+| `session` | `session_id`, `frame` | Session metadata + frame summaries; `frame=N` returns that frame's points |
+| `zone_set` | `zone`, `angle_min`, `angle_max`, `dist_min_mm`, `dist_max_mm` | Create/update an alert zone (angles wrap; 0..360 = full circle; dist_max 0 = unbounded) |
+| `zones` | - | List alert zones |
+| `zone_delete` | `zone` | Delete a zone by name |
+| `zone_check` | `zone`, `timeout_s` | One scan; per-zone state (present/clear), nearest distance + angle |
+| `watch` | `zone`, `timeout_s`, `tolerance_mm`, `note` | Scan continuously until a zone changes relative to the baseline; returns the event, saves before/after scans, POSTs to `LIDAR_WEBHOOK_URL` when set |
+| `stream_start` | `port` | Refused over stdio with guidance to use `record` or web SSE `/api/stream` |
 | `stream_stop` | `port` | Stop streaming |
+
+Watch semantics: baseline is the first complete rotation; a change is a
+clear/present flip or a nearest-distance shift larger than `tolerance_mm`,
+confirmed on 2 consecutive rotations. `timeout_s` is clamped to 1-120 s. While
+the web live stream holds the port, capture operations auto-pause it and SSE
+clients reconnect after the capture.
 
 Port resolution: explicit `port` argument, then `LIDAR_PORT` if that port
 exists, else auto-discovery by probing CP210x/CH340 adapter ports (Bluetooth

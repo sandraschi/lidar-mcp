@@ -24,6 +24,9 @@ nodes).
 ## Features
 
 - Single 360-degree scan with angle/distance/quality per point
+- Live stream: SSE (`/api/stream`) one frame per rotation into the Scope page (rpm, closest/farthest, valid ratio)
+- Record / replay: capture continuous rotations to a session, scrub/play them back, export CSV, JSON or PCD
+- Alert zones + watch: named angular wedges with radial bands; `watch` waits for a change (2-frame debounce), saves before/after scans, optional webhook
 - Device info and health (temperature, error codes)
 - Serial port auto-discovery: `LIDAR_PORT` is optional; the driver probes
   CP210x/CH340 adapter ports and finds the sensor even after replugging into
@@ -115,10 +118,11 @@ The desktop installer above ships the console. To run it from source instead:
 .\start.ps1   # API 11228 + SPA, browser auto-opens
 ```
 
-Seventeen pages: Dashboard, Console, Inbox (recent scans + warning/error feed),
-live Scope, Mapper (pose-tagged stitching), Raspbot Link (Yahboom companion +
-obstacle guard), Diff Lab, PTZ 3D capture, Scan Library, Tools, Skills, Apps,
-Chat, API Docs, Settings, Help, Logs. Swagger at `http://127.0.0.1:11228/docs`.
+Eighteen pages: Dashboard, Console, Inbox (recent scans + warning/error feed),
+live Scope (SSE stream + session replay/export), Mapper (pose-tagged stitching),
+Diff Lab, Zones (alert wedges), PTZ 3D capture, Scan Library, Raspbot Link
+(Yahboom companion + obstacle guard), Tools, Skills, Apps, Chat, API Docs,
+Settings, Help, Logs. Swagger at `http://127.0.0.1:11228/docs`.
 
 ## What You Can Do
 

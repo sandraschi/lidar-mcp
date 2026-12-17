@@ -3,6 +3,51 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-17
+
+### Added - live stream + recording (Scope)
+- `GET /api/stream` SSE: one JSON frame per 360-degree rotation (seq, ts, rpm,
+  points, valid_count) assembled by a background streamer; stops the motor
+  after 5 s with no subscriber or recording. Capture operations auto-pause the
+  streamer and SSE clients reconnect afterwards.
+- Recording: `POST /api/sessions/record` / `stop`, sessions stored as
+  `data/sessions/<id>.jsonl` + `.meta.json` (frames, points, valid_points,
+  avg_rpm, duration_ms); `GET /api/sessions`, `/api/sessions/{id}`,
+  `/api/sessions/{id}/export?format=csv|json|pcd`.
+- MCP operations: `record` (timeout_s = capture window, note), `sessions`,
+  `session` (summary + optional frame=N points).
+- Scope page rewritten: live SSE radar with rpm/frame counters, Record /
+  Stop recording, session picker with play/pause, frame slider, and CSV/JSON/PCD
+  export links.
+
+### Added - zones + watch
+- `zones.py`: alert zones are angular wedges (wrap across 0; 0..360 = full
+  circle) with optional radial band; nearest valid return = zone distance,
+  state present/clear. Stored in `data/zones.json`.
+- MCP operations: `zone_set`, `zones`, `zone_delete`, `zone_check`, `watch`
+  (baseline = first rotation, change = state flip or distance delta beyond
+  tolerance_mm, 2-frame debounce, before/after scans saved, optional
+  `LIDAR_WEBHOOK_URL` POST, timeout clamped 1-120 s).
+- REST: `GET/POST /api/zones`, `DELETE /api/zones/{name}`,
+  `POST /api/zones/check`.
+- New web console page **Zones** (nav under Mapping) with zone editor, delete,
+  Check now, and per-zone state/distance. Page count is now 18.
+
+### Fixed
+- First launch: backend dot now shows an amber "Starting backend..." state
+  instead of red "Backend unreachable" while the frozen sidecar self-extracts
+  (45 s budget before it turns red).
+- Web console sidebar version label updated; webapp package version aligned.
+- Streamer rpm is read from the ring-start packet's CT field (was 0 because the
+  last packet of a lap is a normal packet).
+
+### Tests
+- 108 tests pass, 72% coverage: zones (validation, wrap, full circle, radial
+  band, change detection, store), streaming (frame encode/compact roundtrip,
+  session store/load/export csv/json/pcd, streamer fan-out + recording, meta
+  finalize), new tool ops (zone_set/zones/zone_delete/zone_check/watch with
+  fakes, record/sessions/session), REST endpoints.
+
 ## [0.5.0] - 2026-12-16
 
 ### Fixed

@@ -12,8 +12,11 @@ MCP server for YDLIDAR USB LiDAR sensors (X2, X4, G1, G4, S2, S4, S2B, S4B).
 3. Run `lidar_scan(operation="scan")` for a single 360-degree sweep
 
 ## Tools
-- `lidar_scan` — portmanteau: status, scan, ports, stream_start/stop,
-  save, scans, map (SVG polar plot / occupancy grid), diff (per-sector change)
+- `lidar_scan` - portmanteau: status, scan, ports, save, scans,
+  map (SVG polar plot / occupancy grid), diff (per-sector change),
+  record/sessions/session (continuous capture + replay/export),
+  zones/zone_set/zone_delete/zone_check/watch (alert wedges + change wait)
+- Web live stream: HTTP SSE `GET /api/stream` (one frame per rotation) + `/api/sessions/*` + `/api/zones/*`
 - `show_lidar_health_card` — rich Prefab card with point cloud summary
 - `lidar_shutdown` — graceful self-termination (fleet shutdown contract)
 - `lidar://status` — resource: configured flag, ports, version (no secrets)

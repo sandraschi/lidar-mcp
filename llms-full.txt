@@ -33,6 +33,14 @@ and last angle; ring-start packets (ct bit 0) mark the lap boundary.
 | scans | — | List persisted scans (id, time, counts, note) |
 | map | source, format, grid_size, range_max_mm | Polar SVG and/or occupancy grid, live or saved |
 | diff | scan_a, scan_b, sector_deg, tolerance_mm | Per-sector range change between two scans |
+| record | port, timeout_s, note | Record continuous rotations for timeout_s seconds into data/sessions/<id>.jsonl |
+| sessions | - | List recorded sessions (frames, points, valid_points, avg_rpm, note) |
+| session | session_id, frame | Session metadata + frame summaries; frame=N returns that frame's points |
+| zone_set | zone, angle_min, angle_max, dist_min_mm, dist_max_mm | Create/update alert wedge (angles wrap; 0..360 = full circle; dist_max 0 = unbounded) |
+| zones | - | List alert zones |
+| zone_delete | zone | Delete a zone |
+| zone_check | zone, timeout_s | One scan, per-zone state present/clear + nearest distance/angle |
+| watch | zone, timeout_s, tolerance_mm, note | Wait for a zone change (baseline = first rotation, 2-frame debounce), saves before/after scans, optional LIDAR_WEBHOOK_URL POST |
 
 ### show_lidar_health_card
 
@@ -60,6 +68,7 @@ Graceful self-termination (fleet contract): schedules `os._exit(0)` after
 | MCP_PORT | — | SSE mode port (11075). Omit for stdio. |
 | LIDAR_API_PORT | 11228 | Web backend (FastAPI REST + serves the SPA). |
 | LIDAR_WEB_PORT | 11227 | Frontend dev server (CORS origin reference). |
+| LIDAR_WEBHOOK_URL | - | Optional; `watch` POSTs zone-change events here (3 s timeout, non-fatal). |
 
 ## Transports
 

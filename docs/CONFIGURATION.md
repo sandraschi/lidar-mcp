@@ -9,7 +9,8 @@
 | `MCP_PORT` | — | Set to `11075` for SSE/HTTP mode (omit for stdio) |
 | `LIDAR_API_PORT` | 11228 | Web backend (FastAPI REST + serves the SPA) |
 | `LIDAR_WEB_PORT` | 11227 | Frontend dev server (informational; the API reads it for CORS origins) |
-| `LIDAR_DATA_DIR` | data/scans | Persisted-scan location (tests override with tmp dirs) |
+| `LIDAR_DATA_DIR` | data/scans | Persisted-scan location (tests override with tmp dirs); zones.json and sessions/ live in this data dir |
+| `LIDAR_WEBHOOK_URL` | - | Optional URL; `watch` POSTs zone-change events here (`{"source":"lidar-mcp","type":"zone_change",...}`, 3 s timeout, failure is non-fatal) |
 | `LOG_LEVEL` | INFO | Backend log level |
 
 ## Setting Variables
