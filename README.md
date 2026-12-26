@@ -39,16 +39,16 @@ nodes).
 
 ### Desktop app (Windows) - installer with the web console
 
-Download and run **`lidar-mcp-0.5.0-setup.exe`** from the
+Download and run **`lidar-mcp-0.6.1-setup.exe`** from the
 [latest release](https://github.com/sandraschi/lidar-mcp/releases/latest):
 
 ```powershell
-irm https://github.com/sandraschi/lidar-mcp/releases/latest/download/lidar-mcp-0.5.0-setup.exe -OutFile lidar-mcp-0.5.0-setup.exe
-.\lidar-mcp-0.5.0-setup.exe
+irm https://github.com/sandraschi/lidar-mcp/releases/latest/download/lidar-mcp-0.6.1-setup.exe -OutFile lidar-mcp-0.6.1-setup.exe
+.\lidar-mcp-0.6.1-setup.exe
 ```
 
-Installs the desktop shell plus the embedded backend and the full 17-page web
-console (API on 127.0.0.1:11228, per-user install in `%LOCALAPPDATA%\lidar-mcp`,
+Installs the desktop shell plus the embedded backend and the full 18-page web
+console (API on 127.0.0.1:11346, per-user install in `%LOCALAPPDATA%\lidar-mcp`,
 no admin). Start it from the Start menu - the window opens with Dashboard,
 Console, Scope, Mapper, Diff Lab, Scan Library and the rest.
 

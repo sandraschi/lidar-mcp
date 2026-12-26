@@ -11,12 +11,13 @@
 
 ## Option 0 - Desktop app installer (Windows, includes the web console)
 
-1. Download `lidar-mcp-0.5.0-setup.exe` from the
+1. Download `lidar-mcp-0.6.1-setup.exe` from the
    [latest release](https://github.com/sandraschi/lidar-mcp/releases/latest).
 2. Run it. It is unsigned: SmartScreen may warn - choose **More info > Run anyway**.
 3. It installs per-user to `%LOCALAPPDATA%\lidar-mcp` (no admin) with the
-   desktop shell, embedded backend and the 17-page web console. Start `lidar-mcp`
-   from the Start menu; the backend listens on `127.0.0.1:11228`.
+   desktop shell, embedded backend and the 18-page web console. Start `lidar-mcp`
+   from the Start menu; the backend listens on `127.0.0.1:11346`,
+   so it runs beside a source checkout (`start.ps1`, 11228).
 4. Plug in the LiDAR - the sensor is auto-discovered, no port setting needed.
 
 ## Option A - Plug and Play (Recommended)

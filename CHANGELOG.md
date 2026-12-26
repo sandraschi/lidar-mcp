@@ -3,9 +3,18 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] - 2026-12-26
+## [0.6.1] - 2026-12-26
+
+### Changed
+- The desktop app has its own backend port, 11346. It used 11228, the port of a source checkout, so the two could
+  not run side by side.
+- The packaged backend also works as an MCP server over stdio (`--stdio` or `MCP_TRANSPORT=stdio`).
 
 ### Fixed
+- API Docs page in the desktop app: it showed the app itself instead of the backend's Swagger and ReDoc pages.
+- First page after the start: it waits for the backend instead of staying on "Stats failed".
+- The desktop app no longer flashes PowerShell windows while it frees its port, and it writes start errors to
+  `backend-spawn.log`.
 - Closing the desktop app left its backend server running, and the next start used that old server, also after
   an update (fleet BUG-136). The app now stops the whole backend on exit, and at startup removes a server that an
   earlier run left behind. Dev servers and services on the port are not touched.
