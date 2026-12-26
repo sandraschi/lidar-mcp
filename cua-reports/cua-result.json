@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "smoke_version": 18,
+  "smoke_version": 25,
   "product": "lidar-mcp",
-  "installer": "lidar-mcp_0.6.0_x64-setup.exe",
-  "installer_sha256": "ea323614cf0e8cd7d21a1745c4826b07e94d8b04b131dccb8a974f9077c80af0",
-  "installer_size": 45486137,
+  "installer": "new-setup.exe",
+  "installer_sha256": "430a645fb2a105345b4c9bf05af8263036ba08723e36b14b6bf591c56ce3ef8f",
+  "installer_size": 47775799,
   "pywinauto": true,
   "backend_receipt_proof": true,
   "phases": [
@@ -53,12 +53,16 @@
       "ok": true
     },
     {
+      "name": "No terminals opened by the app",
+      "ok": true
+    },
+    {
       "name": "Uninstall",
       "ok": true
     }
   ],
-  "passed": 12,
+  "passed": 13,
   "failed": 0,
   "all_passed": true,
-  "finished_at": "2026-12-17T01:26:56.193602+00:00"
+  "finished_at": "2026-12-26T22:29:40.280100+00:00"
 }
