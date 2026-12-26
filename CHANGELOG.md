@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] - 2026-12-26
+
+### Fixed
+- Closing the desktop app left its backend server running, and the next start used that old server, also after
+  an update (fleet BUG-136). The app now stops the whole backend on exit, and at startup removes a server that an
+  earlier run left behind. Dev servers and services on the port are not touched.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added - live stream + recording (Scope)
