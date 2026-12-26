@@ -3,7 +3,7 @@
     "install_dir": "%LOCALAPPDATA%\\lidar-mcp",
     "operator_exe": "lidar-mcp-native.exe",
     "backend_process_names": ["lidar-mcp-native", "lidar-mcp-backend"],
-    "backend_port": 11228,
+    "backend_port": 11346,
     "health_path": "/api/health",
     "diagnostics_path": "/api/capabilities",
     "feature_smoke_path": "/api/status",

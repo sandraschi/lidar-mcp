@@ -7,7 +7,13 @@ $ResourceDir = "$PSScriptRoot\resources"
 $DevDir = "$PSScriptRoot\binaries"
 New-Item -ItemType Directory -Force -Path $ResourceDir, $DevDir | Out-Null
 
-Write-Host "=== ${RepoName} Tauri Release Build ===" -ForegroundColor Cyan
+# Single source for the installed app's port and version: what the Rust shell and Tauri use.
+$portMatch = [regex]::Match((Get-Content "$PSScriptRoot\src\backend.rs" -Raw), 'const BACKEND_PORT: u16 = (\d+);')
+if (-not $portMatch.Success) { throw "BACKEND_PORT not found in native/src/backend.rs" }
+$BackendPort = $portMatch.Groups[1].Value
+$Version = (Get-Content "$PSScriptRoot\tauri.conf.json" -Raw | ConvertFrom-Json).version
+
+Write-Host "=== ${RepoName} $Version Tauri Release Build (backend port $BackendPort) ===" -ForegroundColor Cyan
 
 # Step 1: TypeScript lint gate + frontend build
 $frontendDirs = @("web_sota", "webapp/frontend", "webapp")
@@ -27,8 +33,15 @@ foreach ($dir in $frontendDirs) {
             throw "TypeScript compilation failed - fix all errors before building NSIS installer"
         }
 
+        # The installed app talks to its own backend port, never the dev backend.
+        $env:VITE_API_BASE = "http://127.0.0.1:$BackendPort"
         bun run build
-        if ($LASTEXITCODE -ne 0) { throw "Frontend build failed" }
+        $buildExit = $LASTEXITCODE
+        Remove-Item Env:\VITE_API_BASE -ErrorAction SilentlyContinue
+        if ($buildExit -ne 0) { throw "Frontend build failed" }
+        if (-not (Select-String -Path "$frontend\dist\assets\*.js" -SimpleMatch "127.0.0.1:$BackendPort" -Quiet)) {
+            throw "Frontend bundle does not contain the installed app's port $BackendPort"
+        }
         Pop-Location
         break
     }
@@ -78,6 +91,45 @@ if (Test-Path $specFile) {
 Write-Host "-> [3/4] Embedding backend..." -ForegroundColor Yellow
 $src = "$Root\dist\${RepoName}-backend.exe"
 if (-not (Test-Path $src)) { throw "Backend exe not found at $src - PyInstaller step failed" }
+$sizeMB = [math]::Round((Get-Item $src).Length / 1MB, 1)
+if ($sizeMB -lt 5) { throw "Backend exe is only $sizeMB MB - PyInstaller produced an empty/broken binary" }
+
+Write-Host "  Smoke-testing frozen binary (HTTP)..." -ForegroundColor Yellow
+# Free ephemeral port and real answers: "still alive after 5 s" proved nothing.
+$probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+$probe.Start(); $testPort = $probe.LocalEndpoint.Port; $probe.Stop()
+$crashLog = "$Root\dist\pyi-crash.log"
+$smokeEnv = @{ PORT = "$testPort"; HOST = "127.0.0.1"; LIDAR_MCP_TAURI = "1"; MCP_TRANSPORT = $null; MCP_PORT = $null }
+$oldEnv = @{}
+foreach ($k in $smokeEnv.Keys) {
+    $oldEnv[$k] = [Environment]::GetEnvironmentVariable($k)
+    [Environment]::SetEnvironmentVariable($k, $smokeEnv[$k])
+}
+$testProc = Start-Process -FilePath $src -NoNewWindow -PassThru -RedirectStandardError $crashLog -RedirectStandardOutput "$crashLog.out"
+foreach ($k in $oldEnv.Keys) { [Environment]::SetEnvironmentVariable($k, $oldEnv[$k]) }
+$failure = "no HTTP 200 from /api/health on port $testPort"
+try {
+    for ($i = 0; $i -lt 90 -and -not $testProc.HasExited; $i++) {
+        Start-Sleep -Seconds 1
+        try {
+            $r = Invoke-WebRequest "http://127.0.0.1:$testPort/api/health" -UseBasicParsing -TimeoutSec 5
+            if ($r.StatusCode -ne 200) { continue }
+        } catch { continue }
+        $tools = Invoke-RestMethod "http://127.0.0.1:$testPort/api/tools" -TimeoutSec 15
+        if (@($tools.data.tools).Count -lt 1) { $failure = "/api/tools lists no tools" } else { $failure = $null }
+        break
+    }
+} finally {
+    if (-not $testProc.HasExited) { cmd.exe /c "taskkill /F /T /PID $($testProc.Id) >nul 2>&1" }  # /T: the onefile child too
+}
+if ($failure) { throw "Frozen binary smoke failed: ${failure}`n$(Get-Content $crashLog -Raw -ErrorAction SilentlyContinue)" }
+Remove-Item $crashLog, "$crashLog.out" -Force -ErrorAction SilentlyContinue
+Write-Host "  HTTP smoke PASSED (health and /api/tools on port $testPort)" -ForegroundColor Green
+
+Write-Host "  Smoke-testing frozen binary (stdio MCP handshake)..." -ForegroundColor Yellow
+& "$Root\.venv\Scripts\python.exe" "$Root\scripts\smoke_stdio.py" $src --stdio
+if ($LASTEXITCODE -ne 0) { throw "Frozen binary failed the stdio MCP handshake" }
+
 Copy-Item $src "$ResourceDir\${RepoName}-backend.exe" -Force
 Copy-Item $src "$DevDir\${RepoName}-backend-$Triple.exe" -Force
 Write-Host "  Backend exe: $((Get-Item $src).Length / 1MB) MB" -ForegroundColor Green
@@ -94,7 +146,10 @@ Pop-Location
 $distDir = Join-Path $Root "dist"
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 $nsisDir = "$PSScriptRoot\target\release\bundle\nsis"
-if (Test-Path $nsisDir) { Copy-Item "$nsisDir\*-setup.exe" "$distDir\" -Force }
+$installer = "$nsisDir\lidar-mcp_${Version}_x64-setup.exe"
+if (-not (Test-Path $installer)) { throw "Installer not found at $installer" }
+Copy-Item $installer "$distDir\${RepoName}-${Version}-setup.exe" -Force
+Remove-Item -Force "$PSScriptRoot\target\release\${RepoName}-backend.exe" -ErrorAction SilentlyContinue
 
 Write-Host "=== Build complete ===" -ForegroundColor Green
-Write-Host "Ship: $nsisDir\*.exe"
+Write-Host "Ship: $distDir\${RepoName}-${Version}-setup.exe"

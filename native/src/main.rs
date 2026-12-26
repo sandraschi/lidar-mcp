@@ -40,7 +40,7 @@ fn main() {
             std::thread::spawn(move || {
                 let state = handle.state::<BackendProcess>();
                 if let Err(e) = spawn_backend(handle.clone(), state.inner()) {
-                    eprintln!("Backend error: {e}");
+                    backend::log_line(&handle, &format!("Backend error: {e}"));
                     let _ = handle.emit("backend-status", format!("error: {e}"));
                 }
             });

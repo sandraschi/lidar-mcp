@@ -15,7 +15,7 @@ pub struct BackendProcess(pub Mutex<Option<Child>>);
 
 // -- PER-REPO: Customize these constants --
 const BACKEND_NAME: &str = "lidar-mcp-backend.exe";
-const BACKEND_PORT: u16 = 11228;
+const BACKEND_PORT: u16 = 11346;
 const BACKEND_TAG: &str = "lidar-mcp-backend-x86_64-pc-windows-msvc.exe";
 const ENV_PORT: &str = "PORT";
 const ENV_HOST: &str = "HOST";
@@ -37,7 +37,7 @@ fn dev_backend_path() -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
-fn log_line(app: &AppHandle, message: &str) {
+pub fn log_line(app: &AppHandle, message: &str) {
     eprintln!("[backend] {message}");
     if let Ok(dir) = app.path().app_log_dir() {
         let _ = fs::create_dir_all(&dir);
@@ -139,7 +139,7 @@ fn port_holder_is_responsive(port: u16) -> bool {
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(1500)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
-    let request = format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    let request = format!("GET {HEALTH_PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false; // connected but can't even send - treat as a zombie
     }
@@ -151,6 +151,16 @@ fn port_holder_is_responsive(port: u16) -> bool {
     // Status line looks like "HTTP/1.1 200 OK\r\n..." - the second
     // whitespace-separated token is the status code.
     String::from_utf8_lossy(&buf[..n]).split_whitespace().nth(1) == Some("200")
+}
+
+/// powershell.exe without a console window: the shell has no console of its own, so every
+/// plain call would flash one.
+#[cfg(windows)]
+fn hidden_powershell() -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut command = Command::new("powershell.exe");
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    command
 }
 
 /// Image-scoped kill + poll: kills only `lidar-mcp-backend`/`lidar-mcp-native`
@@ -187,7 +197,7 @@ fn free_port(port: u16) -> bool {
              | Where-Object {{ $_.Id -ne {self_pid} }} \
              | ForEach-Object {{ taskkill /F /PID $_.Id /T 2>$null }}"
         );
-        let _ = Command::new("powershell.exe")
+        let _ = hidden_powershell()
             .args(["-NoProfile", "-Command", &img_kill])
             .stdout(Stdio::null()).stderr(Stdio::null())
             .status();
@@ -196,7 +206,7 @@ fn free_port(port: u16) -> bool {
             "if (Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}"
         );
         for i in 0..240 {
-            let output = Command::new("powershell.exe")
+            let output = hidden_powershell()
                 .args(["-NoProfile", "-Command", &poll_script])
                 .stdout(Stdio::piped()).stderr(Stdio::null())
                 .output();
@@ -208,7 +218,7 @@ fn free_port(port: u16) -> bool {
             }
 
             if i == 5 {
-                let _ = Command::new("powershell.exe")
+                let _ = hidden_powershell()
                     .args(["-NoProfile", "-Command", &img_kill])
                     .status();
             }
@@ -221,7 +231,7 @@ fn free_port(port: u16) -> bool {
                      '-NoProfile -Command \"Stop-Process -Name lidar-mcp-backend -Force -ErrorAction SilentlyContinue; \
                      taskkill /F /IM lidar-mcp-backend.exe /T 2>$null\"'"
                 );
-                let _ = Command::new("powershell.exe")
+                let _ = hidden_powershell()
                     .args(["-NoProfile", "-Command", &elevated])
                     .status();
             }
@@ -300,13 +310,13 @@ pub fn spawn_backend(app: AppHandle, state: &BackendProcess) -> Result<String, S
     if port_holder_is_responsive(BACKEND_PORT) {
         log_line(
             &app,
-            &format!("port 11228 already serving and responsive - attaching instead of spawning a second backend"),
+            &format!("port 11346 already serving and responsive - attaching instead of spawning a second backend"),
         );
-        return Ok(format!("Attached to existing backend on port 11228"));
+        return Ok(format!("Attached to existing backend on port 11346"));
     }
 
     if !free_port(BACKEND_PORT) {
-        let msg = format!("Could not free port 11228 after 240s - TIME_WAIT not cleared");
+        let msg = format!("Could not free port 11346 after 240s - TIME_WAIT not cleared");
         log_line(&app, &msg);
         return Err(msg);
     }
@@ -320,7 +330,7 @@ pub fn spawn_backend(app: AppHandle, state: &BackendProcess) -> Result<String, S
 
     log_line(
         &app,
-        &format!("spawning {} (cwd {}) on port 11228",
+        &format!("spawning {} (cwd {}) on port 11346",
             backend_path.display(), workdir.display()),
     );
 
@@ -361,7 +371,7 @@ pub fn spawn_backend(app: AppHandle, state: &BackendProcess) -> Result<String, S
     // the primary readiness signal (stdout text-matching in
     // watch_backend_stream is a secondary/faster signal but is fragile to
     // buffering and log-format changes; the TCP poll is authoritative).
-    let addr = SocketAddr::from_str(&format!("127.0.0.1:11228")).unwrap();
+    let addr = SocketAddr::from_str(&format!("127.0.0.1:11346")).unwrap();
     let app_health = app.clone();
     thread::spawn(move || {
         for attempt in 0..30 {
@@ -369,7 +379,7 @@ pub fn spawn_backend(app: AppHandle, state: &BackendProcess) -> Result<String, S
             match TcpStream::connect_timeout(&addr, Duration::from_secs(2)) {
                 Ok(_) => {
                     log_line(&app_health, &format!(
-                        "Backend health check PASSED on port 11228 (attempt {})", attempt + 1));
+                        "Backend health check PASSED on port 11346 (attempt {})", attempt + 1));
                     let _ = app_health.emit("backend-status", "ready");
                     return;
                 }
@@ -380,11 +390,11 @@ pub fn spawn_backend(app: AppHandle, state: &BackendProcess) -> Result<String, S
             }
         }
         log_line(&app_health, &format!(
-            "Backend health check FAILED - not listening on port 11228 after 30 attempts"));
+            "Backend health check FAILED - not listening on port 11346 after 30 attempts"));
         let _ = app_health.emit("backend-status", "error: backend not reachable");
     });
 
-    Ok(format!("Backend starting on port 11228"))
+    Ok(format!("Backend starting on port 11346"))
 }
 
 fn watch_backend_stream<R: std::io::Read + Send + 'static>(stream: R, app: AppHandle) {

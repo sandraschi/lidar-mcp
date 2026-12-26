@@ -27,13 +27,29 @@ import mcp.types  # noqa: E402, F401
 def _run_http() -> None:
     import uvicorn
 
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = os.environ.get("LIDAR_API_PORT") or os.environ.get("PORT") or "11228"
+    if os.environ.get("LIDAR_MCP_TAURI") == "1" and os.environ.get("PORT"):
+        # The desktop shell probes the port it passed: a LIDAR_API_PORT set for the
+        # dev server must not move the installed app's backend.
+        port = os.environ["PORT"]
+    os.environ["LIDAR_API_PORT"] = port  # webapp.py reads it on import
+
     from lidar_mcp.webapp import app
 
-    host = os.environ.get("HOST", "127.0.0.1")
-    port = int(os.environ.get("LIDAR_API_PORT") or os.environ.get("PORT") or "11228")
     log_level = os.environ.get("LOG_LEVEL", "info").lower()
-    uvicorn.run(app, host=host, port=port, log_level=log_level)
+    uvicorn.run(app, host=host, port=int(port), log_level=log_level)
+
+
+def _run_stdio() -> None:
+    from lidar_mcp.server import mcp
+
+    mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":
-    _run_http()
+    # HTTP by default (desktop app); --stdio or MCP_TRANSPORT=stdio for MCP clients.
+    if "--stdio" in sys.argv[1:] or os.environ.get("MCP_TRANSPORT", "").lower() == "stdio":
+        _run_stdio()
+    else:
+        _run_http()
