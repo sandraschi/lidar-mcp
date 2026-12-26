@@ -15,8 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - First page after the start: it waits for the backend instead of staying on "Stats failed".
 - Helper programs (PowerShell, taskkill, nvidia-smi) no longer flash windows, and the app no longer asks for admin
   rights when its port is busy.
-- The desktop app writes start errors to
-  `backend-spawn.log`.
+- The desktop app writes start errors to `backend-spawn.log`.
 - Closing the desktop app left its backend server running, and the next start used that old server, also after
   an update (fleet BUG-136). The app now stops the whole backend on exit, and at startup removes a server that an
   earlier run left behind. Dev servers and services on the port are not touched.
