@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { apiUrl, waitForBackend } from "../lib/api";
+import { API_PORT, apiUrl, waitForBackend } from "../lib/api";
 import ErrorBoundary from "./ErrorBoundary";
 
 const NAV: {
@@ -280,7 +280,7 @@ export default function AppLayout() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/60 px-4 py-2">
-          <div className="text-sm text-zinc-300">YDLIDAR console · 11228/11227</div>
+          <div className="text-sm text-zinc-300">YDLIDAR console · {API_PORT}</div>
           <div className="flex items-center gap-4">
             <BackendDot testid="backend-dot-top" />
             <Link

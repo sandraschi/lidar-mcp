@@ -1,11 +1,14 @@
 // Typed REST client for the lidar-mcp web backend (11228).
 // Dev (Vite 11227): relative URLs go through the dev proxy.
 // Production (Tauri webview at tauri://localhost, or a served build): the
-// backend is addressed by absolute URL on 127.0.0.1:11228.
+// backend is addressed by absolute URL. native/build.ps1 bakes the installed
+// app's own port in via VITE_API_BASE; a plain build uses the dev backend.
 // Chat NEVER touches providers directly — always POST /api/llm/chat.
 
-const viteEnv = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
-export const API_BASE = viteEnv?.DEV ? "" : "http://127.0.0.1:11228";
+const viteEnv = (import.meta as unknown as { env?: { DEV?: boolean; VITE_API_BASE?: string } }).env;
+const BACKEND_URL = viteEnv?.VITE_API_BASE || "http://127.0.0.1:11228";
+export const API_BASE = viteEnv?.DEV ? "" : BACKEND_URL;
+export const API_PORT = new URL(BACKEND_URL).port;
 
 export function apiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
@@ -74,8 +77,23 @@ export interface ZoneState {
   points: number;
 }
 
+// The desktop window opens seconds before its backend answers. Reads made in that
+// time wait for it instead of leaving the first page on an error.
+const STARTUP_MS = 45000;
+
+async function fetchWhenUp(path: string, init: RequestInit): Promise<Response> {
+  for (;;) {
+    try {
+      return await fetch(apiUrl(path), init);
+    } catch (e) {
+      if (init.method || performance.now() > STARTUP_MS) throw e;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
-  const resp = await fetch(apiUrl(path), {
+  const resp = await fetchWhenUp(path, {
     headers: { "content-type": "application/json" },
     ...init,
   });

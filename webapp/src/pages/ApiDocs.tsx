@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiUrl } from "../lib/api";
 
 const ENDPOINTS = [
   "GET /api/health",
@@ -23,7 +24,7 @@ const ENDPOINTS = [
 
 export default function ApiDocs() {
   const [view, setView] = useState<"swagger" | "redoc">("swagger");
-  const src = view === "swagger" ? "/docs" : "/redoc";
+  const src = apiUrl(view === "swagger" ? "/docs" : "/redoc");
   return (
     <div data-testid="api-docs-page" className="flex h-full flex-col space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -44,7 +45,7 @@ export default function ApiDocs() {
         </button>
         <a
           data-testid="docs-open-browser"
-          href="http://127.0.0.1:11228/docs"
+          href={apiUrl("/docs")}
           target="_blank"
           rel="noreferrer"
           className="rounded bg-zinc-800 px-3 py-1 text-sm text-cyan-200 hover:bg-zinc-700"
