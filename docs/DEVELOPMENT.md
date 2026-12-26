@@ -28,6 +28,8 @@ uv sync
 just serve       # Run in stdio mode
 just serve-http  # Run in SSE/HTTP mode on port 11075
 just check       # Verify imports and tool registration
+just build-native  # Windows installer -> dist/lidar-mcp-<version>-setup.exe
+just mcpb-pack     # Claude Desktop bundle -> dist/
 ```
 
 ## Project Structure

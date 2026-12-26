@@ -7,7 +7,7 @@
 | `LIDAR_PORT` | auto-discover | Serial port hint (e.g. COM3, /dev/ttyUSB0). Optional: when unset or the port no longer exists (adapter replugged, COM number changed), lidar-mcp probes CP210x/CH340 adapter ports and uses the first one that answers as a YDLIDAR. |
 | `LIDAR_BAUD` | auto | Override baud rate. Auto-detected if omitted. Common values: 115200 (X2), 230400 (X4), 500000 (G4). |
 | `MCP_PORT` | — | Set to `11075` for SSE/HTTP mode (omit for stdio) |
-| `LIDAR_API_PORT` | 11228 | Web backend (FastAPI REST + serves the SPA) |
+| `LIDAR_API_PORT` | 11228 | Web backend (FastAPI REST + serves the SPA). The desktop app always uses 11346. |
 | `LIDAR_WEB_PORT` | 11227 | Frontend dev server (informational; the API reads it for CORS origins) |
 | `LIDAR_DATA_DIR` | data/scans | Persisted-scan location (tests override with tmp dirs); zones.json and sessions/ live in this data dir |
 | `LIDAR_WEBHOOK_URL` | - | Optional URL; `watch` POSTs zone-change events here (`{"source":"lidar-mcp","type":"zone_change",...}`, 3 s timeout, failure is non-fatal) |
