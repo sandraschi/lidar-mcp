@@ -13,7 +13,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - API Docs page in the desktop app: it showed the app itself instead of the backend's Swagger and ReDoc pages.
 - First page after the start: it waits for the backend instead of staying on "Stats failed".
-- The desktop app no longer flashes PowerShell windows while it frees its port, and it writes start errors to
+- Helper programs (PowerShell, taskkill, nvidia-smi) no longer flash windows, and the app no longer asks for admin
+  rights when its port is busy.
+- The desktop app writes start errors to
   `backend-spawn.log`.
 - Closing the desktop app left its backend server running, and the next start used that old server, also after
   an update (fleet BUG-136). The app now stops the whole backend on exit, and at startup removes a server that an

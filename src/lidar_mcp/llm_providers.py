@@ -355,6 +355,7 @@ def get_gpus() -> list[dict[str, Any]]:
         proc = subprocess.run(
             ["nvidia-smi", "--query-gpu=index,name,memory.total", "--format=csv,noheader,nounits"],
             capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             text=True,
             timeout=10,
         )
@@ -409,6 +410,7 @@ def _run_winget_ollama(job_id: str) -> None:
         proc = subprocess.run(
             ["winget", "install", "--id", "Ollama.Ollama", "-e", "--silent"],
             capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             text=True,
             timeout=600,
         )

@@ -164,8 +164,8 @@ fn hidden_powershell() -> Command {
 }
 
 /// Image-scoped kill + poll: kills only `lidar-mcp-backend`/`lidar-mcp-native`
-/// processes, then polls up to 240s with a re-kill at 5s and a UAC-elevated
-/// escalation at 15s if the port is still occupied.
+/// processes, then polls up to 240s with a re-kill at 5s if
+/// the port is still occupied. No elevated retry: end users must not get a UAC prompt.
 ///
 /// Deliberately does NOT fall back to a blind port-PID kill
 /// (`Get-NetTCPConnection -LocalPort {port} | taskkill /F /PID
@@ -220,19 +220,6 @@ fn free_port(port: u16) -> bool {
             if i == 5 {
                 let _ = hidden_powershell()
                     .args(["-NoProfile", "-Command", &img_kill])
-                    .status();
-            }
-            if i == 15 {
-                // Elevated retry is still image-scoped only - no blind
-                // port-PID fallback here either, same reasoning as img_kill
-                // above (TAURI_PRODUCTION_PITFALLS.md wslrelay incident).
-                let elevated = format!(
-                    "Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList \
-                     '-NoProfile -Command \"Stop-Process -Name lidar-mcp-backend -Force -ErrorAction SilentlyContinue; \
-                     taskkill /F /IM lidar-mcp-backend.exe /T 2>$null\"'"
-                );
-                let _ = hidden_powershell()
-                    .args(["-NoProfile", "-Command", &elevated])
                     .status();
             }
             thread::sleep(Duration::from_secs(1));
